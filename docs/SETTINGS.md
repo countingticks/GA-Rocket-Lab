@@ -1,0 +1,307 @@
+# GA Rocket Lab — ghid complet al setărilor
+
+Acest document explică **ce face exactly fiecare setare** din aplicație: ce se întâmplă mecanic în cod, ce valori sunt permise, care e valoarea implicită, ce se întâmplă dacă o crești sau o scazi și care sunt capcanele. Numele setărilor sunt cele din interfață (în engleză), urmate de cheia din `config.py`. Sursa de adevăr este codul (`config.py`, `ui/control_panel.py`, `ga/`, `nn/`, `problems/`), nu specificația.
+
+Ordinea secțiunilor urmează grupurile din sertarul **Settings**.
+
+## Cuprins
+
+1. [Context: ce evoluează algoritmul](#1-context-ce-evoluează-algoritmul)
+2. [Ce se poate schimba în timpul unei rulări (Pause)](#2-ce-se-poate-schimba-în-timpul-unei-rulări-pause)
+3. [Run](#3-run)
+4. [Selection](#4-selection)
+5. [Crossover](#5-crossover)
+6. [Mutation](#6-mutation)
+7. [Elitism (și criteriile de oprire)](#7-elitism-și-criteriile-de-oprire)
+8. [Network](#8-network)
+9. [Environment](#9-environment)
+10. [Evaluation (inclusiv *Reward pad landings*)](#10-evaluation)
+11. [Champion mode — Weather](#11-champion-mode--weather)
+12. [Fereastra Experiment](#12-fereastra-experiment)
+13. [Setări recomandate](#13-setări-recomandate)
+
+---
+
+## 1. Context: ce evoluează algoritmul
+
+- Un **individ** = un vector de **212 gene** (greutăți și bias-uri) ale unui MLP `[8, 16, 4]`: 8 intrări (x, y, vx, vy, unghi, viteză unghiulară, contact picior stâng/drept), 16 neuroni ascunși, 4 ieșiri (noop, left, main, right). Acțiunea aleasă = `argmax` pe cele 4 ieșiri.
+- Ordinea genelor în vector: `W1` (8×16 = 128), `b1` (16), `W2` (16×4 = 64), `b2` (4) → 212.
+- **Fitness** = recompensa totală a episodului din Gymnasium *LunarLander-v3* (se consideră „rezolvat" la ≥ 200).
+- O **generație**: se evaluează toți indivizii → se aleg părinți (*selection*) → se încrucișează (*crossover*) → se mută (*mutation*) → cei mai buni `elitism` indivizi trec neschimbați → noua populație. Se produc `population_size − elitism` copii.
+- **Buget** (cost) = `population_size × generații × episodes_per_eval` episoade simulate.
+- Toți indivizii unei generații zboară **pe același teren** (aceeași „seed" de mediu) — așa comparația între ei e corectă (common random numbers).
+
+---
+
+## 2. Ce se poate schimba în timpul unei rulări (Pause)
+
+Cheile modificabile când rularea e în pauză sunt definite în `config.py` (`TWEAKABLE_PREFIXES`/`TWEAKABLE_KEYS`):
+
+| Modificabil în pauză | Blocat după Start |
+|---|---|
+| `selection.*`, `crossover.*`, `mutation.*` (inclusiv `schedule`, `sigma_min`, `gamma`, `clip`), `elitism`, `max_generations`, `target_fitness`, `stagnation_generations` | `algorithm`, `population_size`, `seed`, `name`, tot grupul **Network**, tot grupul **Environment**, tot grupul **Evaluation** (inclusiv *pad fitness*) |
+
+- Schimbările făcute în pauză se aplică **de la începutul generației următoare** (apar evidențiate, cu valoarea veche tăiată; bara de jos arată „N changes apply when you resume", butonul **Discard** le anulează).
+- În timpul rulării efective (Running) toate câmpurile sunt doar de citit.
+- Pentru algoritmii de bază (Hill Climbing, Random Search) câmpurile Selection / Crossover / Elitism sunt dezactivate („Not used by this algorithm").
+- Atenție: schedule-ul `linear` depinde de `max_generations`; dacă îl schimbi în pauză, σ „sare" la valoarea corespunzătoare noului orizont.
+
+---
+
+## 3. Run
+
+| UI | Cheie | Interval | Implicit | Modificabil în pauză |
+|---|---|---|---|---|
+| **Algorithm** | `algorithm` | `ga` / `hill_climbing` / `random_search` | Genetic Algorithm | nu |
+| **Population** | `population_size` | 4 – 500 | 50 | nu |
+| **… gens** (lângă Population) | `max_generations` | 1 – 5000 | 200 | **da** |
+| **Seed** | `seed` | 0 – 2 147 483 647 | 42 | nu |
+| **Run name** *(Advanced)* | `name` | text liber | gol = nume automat | nu |
+
+**Algorithm.** Cele trei metode folosesc același evaluator și aceeași contabilitate a bugetului (P evaluări / generație), deci comparația e echitabilă:
+- *Genetic Algorithm* — algoritmul nostru (selecție + crossover + mutație + elitism).
+- *Hill Climbing (1+1)* — în cod e un **(1+λ) cu λ = P−1**: generația conține părintele curent (indexul 0, re-evaluat pe același teren) plus P−1 copii mutați gaussian din el; părintele e înlocuit de cel mai bun dacă e **cel puțin la fel de bun**. Folosește doar setările de **Mutation** (rate, σ, schedule, clip). Nu folosește selection/crossover/elitism.
+- *Random Search* — în fiecare generație populația e generată de la zero din `N(0, init_scale²)`; nu există memorie între generații. E linia de bază „fără învățare".
+
+**Population.** Mai mulți indivizi = explorare mai bună pe generație, dar mai puține generații la buget egal (buget = P × generații). `elitism` e limitat la P/2.
+
+**max_generations.** Oprește rularea după atâtea generații. Intră în schedule-ul `linear` al lui σ.
+
+**Seed.** Aceeași configurație + același seed reproduc exact aceeași rulare: seed-ul pornește generatorul de numere aleatoare (PCG64) pentru populația inițială, selecție, crossover și mutație și determină terenurile de antrenare (vezi [Terrain policy](#10-evaluation)). Click dreapta → *Randomize*. Un singur seed nu spune nimic despre calitatea unei setări — de aceea există fereastra Experiment cu 30 de rulări.
+
+---
+
+## 4. Selection
+
+Alege **părinții** din populația curentă (se trag `2 · ⌈(P−elitism)/2⌉` părinți, cu repetiție). Presiunea de selecție mare → convergență rapidă, dar pierdere de diversitate; presiune mică → progres lent.
+
+| UI | Cheie | Interval | Implicit |
+|---|---|---|---|
+| **Method** | `selection.method` | roulette / rank / tournament / truncation / random | `tournament` |
+| **Tournament size** | `selection.k` | 2 – 10 (întreg) | 3 |
+| **Pressure** | `selection.s` | 1.0 – 2.0 | 1.7 |
+| **Top share** | `selection.tau` | 0.1 – 0.9 | 0.3 |
+
+Toate sunt modificabile în pauză. Câmpurile de parametru apar doar pentru metoda lor.
+
+- **Tournament** — pentru fiecare părinte se trag `k` indivizi la întâmplare (cu repetiție) și câștigă cel cu fitness maxim. `k` mare = presiune mare (k=2 e blând, k=10 foarte agresiv). Nu depinde de scara fitness-ului, doar de ordine.
+- **Linear rank** — indivizii sunt sortați; cel mai slab are rangul `r = 0`, cel mai bun `r = P−1`. Probabilitatea de a fi ales:
+  `p(r) = (2 − s)/P + 2·r·(s − 1) / (P·(P − 1))`.
+  `s = 1` → uniform (fără presiune); `s = 2` → cel mai slab are probabilitate 0, cel mai bun `2/P`. Insensibil la „outlieri" de fitness.
+- **Roulette wheel** — probabilitate proporțională cu `f − f_min + ε` (ε mic, deci cel mai slab are probabilitate aproape 0). *Capcană:* depinde de scara fitness-ului; cu un singur individ excepțional el domină.
+- **Truncation** — doar cei mai buni `⌈τ·P⌉` indivizi se pot reproduce, aleși uniform între ei. τ mic = presiune mare.
+- **Random (no pressure)** — părinți uniformi; **control** care arată ce face doar mutația/crossover-ul fără selecție. Nu se folosește pentru rulări „serioase".
+
+---
+
+## 5. Crossover
+
+Combină doi părinți în doi copii. **Rate** = probabilitatea ca o *pereche* de părinți să fie încrucișată; altfel copiii sunt copii identice ale părinților.
+
+| UI | Cheie | Interval | Implicit |
+|---|---|---|---|
+| **Method** | `crossover.method` | none / one_point / two_point / uniform / arithmetic / blx / sbx / neuron | `uniform` |
+| **Rate** | `crossover.rate` | 0 – 1 | 0.8 (ascuns la `none`) |
+| **Swap chance** | `crossover.p_swap` | 0 – 1 | 0.5 (doar `uniform`) |
+| **Spread α** | `crossover.alpha` | 0 – 1 | 0.5 (doar `blx`) |
+| **Sharpness η** | `crossover.eta` | 1 – 30 | 15 (doar `sbx`) |
+
+Toate modificabile în pauză. Notații: `p1, p2` = părinții, gena `i` ia valori `p1ᵢ`, `p2ᵢ`.
+
+- **None (mutation only)** — copiii = părinții. Vezi nota despre [GA fără crossover](#nota-ga-fără-crossover-este-o-ablație).
+- **One-point** — se alege un punct de tăiere în vectorul plat de 212 gene; cozile se schimbă între părinți. Pozițiile apropiate sunt gene din aceleași matrice (aceleași legături).
+- **Two-point** — se schimbă segmentul dintre două puncte de tăiere distincte.
+- **Uniform** — fiecare genă se schimbă între părinți cu probabilitatea `p_swap` (0.5 = fiecare copil ia ~jumătate din fiecare părinte). Combină la nivel de genă individuală, deci rupe grupurile de greutăți care lucrau împreună.
+- **Arithmetic** — un singur `a ~ U(0,1)` per pereche: `c1 = a·p1 + (1−a)·p2`, `c2 = (1−a)·p1 + a·p2`. Copiii stau pe segmentul dintre părinți (nu ies din el) → tinde să micșoreze diversitatea.
+- **BLX-α** — pentru fiecare genă: `d = |p1ᵢ − p2ᵢ|`, iar gena copilului e eșantionată uniform din `[min − α·d, max + α·d]`. Cei doi copii sunt eșantionați independent. `α = 0` → doar în interiorul intervalului (ca aritmetic, dar per genă); `α` mare → explorare dincolo de părinți. Dacă părinții au gena identică, copilul o păstrează (`d = 0`) — mutația introduce noutatea.
+- **SBX (η)** — Simulated Binary Crossover: `β = (2u)^{1/(η+1)}` dacă `u ≤ 0.5`, altfel `β = (1/(2(1−u)))^{1/(η+1)}`; `c1 = ½[(1+β)·p1 + (1−β)·p2]`, `c2 = ½[(1−β)·p1 + (1+β)·p2]`. Se aplică fiecărei gene cu probabilitatea 0.5. `η` mare → copii foarte aproape de părinți; `η` mic → copii mai împrăștiați.
+- **Neuron-wise** — fără parametri. Genele sunt grupate pe **neuron** (greutățile care intră în neuron + bias-ul lui: 16 + 4 = 20 grupuri); fiecare grup se schimbă între părinți cu probabilitate 0.5, ca un întreg. Un neuron ascuns e un „detector de trăsături"; mutarea lui întreagă îl păstrează funcțional.
+
+**Capcane:** rata 1.0 elimină copiile fidele; rata 0 = `none`. Operatorii „interpolatori" (arithmetic, BLX cu α mic, SBX cu η mare) scad diversitatea — combină-i cu mutație suficient de puternică.
+
+### De ce crossover-ul pe greutăți de rețea e greu
+
+Aceeași funcție poate fi reprezentată de rețele diferite prin **permutarea neuronilor ascunși** (și schimbarea corespunzătoare a greutăților de ieșire): problema *competing conventions* / a permutărilor. Doi părinți buni pot „numi" neuronii în ordine diferită; un crossover la nivel de genă amestecă greutăți din convenții diferite și produce adesea un copil mai slab decât ambii părinți. Crossover-ul **neuron-wise** reduce problema schimbând neuroni întregi (incoming weights + bias), nu gene izolate; BLX evită parțial problema pentru că produce copii „în jurul" părinților.
+
+### Nota: GA fără crossover este o ablație
+
+Cu `crossover.method = none` algoritmul devine **doar mutație + selecție + elitism**, adică apropiat de *Evolutionary Programming* / o strategie evolutivă (μ+λ). Nu este algoritmul principal, ci o **ablație** (experiment de control) care arată cât aduce recombinarea.
+
+---
+
+## 6. Mutation
+
+Se aplică **copiilor** după crossover (elitele nu se mută).
+
+| UI | Cheie | Interval | Implicit | Vizibil |
+|---|---|---|---|---|
+| **Method** | `mutation.method` | gaussian / uniform_reset / none | `gaussian` | mereu |
+| **Rate** | `mutation.rate` | 0 – 1 | 0.05 | nu la `none` |
+| **Strength σ** | `mutation.sigma` | 0.001 – 2.0 | 0.2 | doar `gaussian` |
+| **σ schedule** *(Adv.)* | `mutation.schedule` | constant / linear / exponential | `constant` | Advanced |
+| **σ min** *(Adv.)* | `mutation.sigma_min` | 0.0005 – 2.0 (și ≤ σ) | 0.01 | Advanced |
+| **Decay γ** *(Adv.)* | `mutation.gamma` | 0.5 – 1.0 | 0.99 | Advanced |
+| **Clip genes** *(Adv.)* | `mutation.clip` (`w_max`) | 0.1 – 100, sau Off (`None`) | Off | Advanced |
+
+Toate modificabile în pauză.
+
+- **Gaussian** — fiecare genă, independent, cu probabilitatea `rate` primește `+ N(0, σ²)`. Numărul mediu de gene mutate pe copil = `rate × 212` (la 0.05 ≈ 10,6 gene). `rate` mare = copilul se depărtează mult de părinte (explorare); `σ` mare = pași mari.
+- **Uniform reset** — fiecare genă, cu probabilitatea `rate`, este înlocuită cu o valoare nouă `U(−3·init_scale, 3·init_scale)`. σ nu se folosește. Mutație „distructivă": pierde informația genei respective.
+- **None** — fără mutație. Fără crossover, populația nu mai poate crea variație.
+- **σ schedule** (doar la `gaussian`, `gen` = indexul generației):
+  - `constant`: `σ(gen) = σ`.
+  - `linear`: `σ(gen) = σ + (σ_min − σ) · min(1, gen / max_generations)` — scade liniar până la `σ_min` la final.
+  - `exponential`: `σ(gen) = max(σ_min, σ · γ^gen)` — `γ` e factorul de scădere per generație. La γ = 0.99 σ se înjumătățește la ~70 de generații; la γ = 0.985 și 400 de generații ajunge la `σ_min`.
+  - `σ min` contează doar la schedule-urile cu scădere; `Decay γ` doar la `exponential`. *Capcană:* o scădere rapidă face populația să „înghețe" înainte să fi găsit o strategie bună (exact ce arată experimentul RQ4).
+- **Clip genes** — după mutație (indiferent de metodă) fiecare genă se limitează la `[−w_max, w_max]`. Previne greutăți uriașe care saturează `tanh`; `Off` = fără limită. Valori mici (< 1) pot strangula rețeaua.
+
+**Regula generală:** `σ` și `rate` mari = explorare (risc de a strica soluțiile bune); mici = exploatare fină (risc de blocare într-un optim local). Hill Climbing folosește aceste setări la fel.
+
+---
+
+## 7. Elitism (și criteriile de oprire)
+
+| UI | Cheie | Interval | Implicit | Vizibil |
+|---|---|---|---|---|
+| **Elites** | `elitism` | 0 – ⌊P/2⌋ | 2 | mereu |
+| **Target fitness** *(Adv.)* | `target_fitness` | Off sau −1000…1000 | Off | Advanced |
+| **Stagnation stop** *(Adv.)* | `stagnation_generations` | Off sau 5 – 1000 | Off | Advanced |
+
+Toate modificabile în pauză.
+
+- **Elites** — cei mai buni `N` indivizi ai generației sunt copiați **neschimbați** în generația următoare (ocupă primele `N` locuri); restul `P − N` sunt copii produși prin selecție/crossover/mutație. `0` → o soluție bună se poate pierde; valori mari → diversitate mică. Fitness-ul elitelor se **recalculează** în fiecare generație pe terenul nou (cu *Terrain policy = New each generation* un elitist poate „pierde" locul din cauza terenului, nu din cauza lui).
+- **Target fitness** — se oprește când scorul de **validare** atinge valoarea (verificat doar în generațiile cu validare). În experimente e dezactivat (toate variantele primesc același buget).
+- **Stagnation stop** — se oprește dacă cel mai bun fitness de antrenare (best-ever) nu s-a îmbunătățit de `N` generații. Cu terenuri noi în fiecare generație acest „best" e zgomotos; folosește valori mari.
+
+---
+
+## 8. Network
+
+Grup restrâns implicit. **Blocat după Start** (schimbă dimensiunea genomului).
+
+| UI | Cheie | Interval | Implicit |
+|---|---|---|---|
+| **Hidden layers** | `network.hidden` | 1–3 straturi, 1–64 neuroni fiecare, ex. `16` sau `16,8` | `16` → rețea `[8,16,4]` |
+| **Activation** | `network.activation` | tanh / relu | `tanh` |
+| **Init scale** *(Adv.)* | `network.init_scale` | 0.01 – 3.0 | 0.5 |
+| **Genes** (doar afișare) | — | — | 212 |
+
+- **Hidden layers** — numărul de gene = `Σ (n_in·n_out + n_out)` pentru fiecare strat, deci `[8,16,4]` = `8·16+16 + 16·4+4 = 212`; `[8,16,8,4]` = 128+16 + 128+8 + 32+4 = 316. Rețea mai mare = comportamente mai expresive, dar spațiu de căutare mai mare și evaluare mai lentă. Stratul de ieșire e liniar (`argmax`).
+- **Activation** — funcția aplicată doar straturilor ascunse. `tanh` (netedă, în [−1, 1]) merge bine cu greutăți mici; `relu` (`max(0, z)`) poate avea neuroni „morți" (mereu 0) și e mai sensibilă la scară.
+- **Init scale** — greutățile și bias-urile inițiale (și ale rulărilor Random Search) se trag din `N(0, init_scale²)`. Prea mic → toți indivizii arată la fel (diversitate mică); prea mare → `tanh` saturat. Același număr stabilește și intervalul lui *Uniform reset* (±3·init_scale).
+
+---
+
+## 9. Environment
+
+Grup restrâns implicit; **blocat după Start**. Modifică fizica LunarLander. (În Champion mode meteo se poate schimba live — vezi [secțiunea 11](#11-champion-mode--weather).)
+
+| UI | Cheie | Interval | Implicit |
+|---|---|---|---|
+| **Gravity** | `problem.gravity` | −11.99 … −0.01 | −10.0 |
+| **Wind** | `problem.enable_wind` | On / Off | Off |
+| **Wind power** | `problem.wind_power` | 0 – 20 | 15.0 (vizibil doar cu Wind) |
+| **Turbulence** | `problem.turbulence_power` | 0 – 2 | 1.5 (vizibil doar cu Wind) |
+
+- **Gravity** — accelerația gravitațională (negativă). Mai aproape de 0 → aterizare mai ușoară (cădere lentă); mai mică (−11.99) → mai mult de frânat.
+- **Wind / Wind power / Turbulence** — dacă vântul e activ, o forță laterală (până la *Wind power*) și un cuplu de rotație (până la *Turbulence*) acționează în timpul zborului. Fără bifa Wind cele două valori sunt ignorate. Vântul face fiecare teren „mai greu" și coboară scorul mediu.
+- **Capcană:** o rețea antrenată fără vânt nu e obligată să fie robustă la vânt; testează-o în Champion mode.
+
+---
+
+## 10. Evaluation
+
+Grup restrâns, vizibil doar cu **Advanced** și doar în modul de editare. **Blocat după Start.**
+
+| UI | Cheie | Interval | Implicit |
+|---|---|---|---|
+| **Terrains per score** | `evaluation.episodes_per_eval` | 1 – 10 | 1 |
+| **Terrain policy** | `evaluation.seed_policy` | New each generation (`per_generation`) / Fixed (`fixed`) | `per_generation` |
+| **Validate every** | `evaluation.val_every` | 1 – 100 | 5 |
+| **Validation terrains** | `evaluation.val_episodes` | 1 – 100 | 20 |
+| **Final terrains** | `evaluation.final_episodes` | 10 – 500 | 100 |
+
+- **Terrains per score** — câte terenuri (episoade) se joacă pentru un individ; fitness = media lor. Mai multe = mai puțin zgomot („noroc"), dar costul pe generație se înmulțește (buget = P × gens × episodes_per_eval).
+- **Terrain policy** (*seed policy*, *common random numbers*):
+  - `per_generation` — seed-ul terenului depinde de `(seed_run, generație, k)`; toți indivizii unei generații zboară pe același teren, dar generația următoare are teren nou. Forțează **generalizare**: nu poți „memora" un singur teren. Dezavantaj: fitness-ul variază și din cauza terenului.
+  - `fixed` — aceleași terenuri în toate generațiile. Fitness stabil, dar rețeaua poate **memora** terenul (scor bun la antrenare, slab pe terenuri noi).
+- **Validate every / Validation terrains** — la fiecare `N` generații (și în ultima) cel mai bun individ al generației se rejoacă pe `M` terenuri **fixe** de validare (seed-uri 1 000 000 …), diferite de cele de antrenare. Se păstrează individul cu cel mai bun scor de validare din toată rularea (nu neapărat cel din ultima generație). Validare frecventă/mare = alegere mai fiabilă, dar mai scump. Seed-urile de validare sunt mereu aceleași, deci un mic bias de selecție e posibil — de aceea există scorul final.
+- **Final terrains** — scorul raportat: individul cel mai bine validat joacă `final_episodes` terenuri **noi** (seed-uri 1 100 000 …, nefolosite niciodată la antrenare/validare). *Solved* = scor mediu ≥ 200. Acesta e numărul care se compară între variante.
+
+### Reward pad landings (fitness cu aterizare pe platformă)
+
+Opțiune avansată, în grupul Evaluation (deci blocată după Start).
+
+| UI | Cheie | Interval | Implicit | Vizibil |
+|---|---|---|---|---|
+| **Reward pad landings** | `problem.pad_fitness` | On / Off | Off | Advanced |
+| **Pad bonus** | `problem.pad_bonus` | 0 – 500 | 50 | cu pad_fitness |
+| **Off-pad penalty** | `problem.pad_penalty` | 0 – 500 | 50 | cu pad_fitness |
+
+Cu opțiunea pornită, **fitness-ul de antrenare** al unui episod = recompensa din mediu `+ pad_bonus` dacă landerul a aterizat cu **ambele picioare** între limitele platformei, `− pad_penalty` dacă a aterizat (s-a oprit) lângă ea, `0` dacă nu a aterizat deloc (prăbușire, ieșire din ecran, timeout). Se aplică per episod, apoi se face media peste *Terrains per score*.
+
+- Scorurile de **validare raportate** și **scorul final** rămân pe recompensa standard din mediu (comparabile cu restul experimentelor). Totuși, individul „cel mai bun validat" se alege pe scorul cu bonus/penalizare.
+- *Capcană:* bonusul schimbă ce optimizează algoritmul (nu mai e exact scorul din Gymnasium); `target_fitness` se compară cu scorul de validare standard.
+
+---
+
+## 11. Champion mode — Weather
+
+În Champion mode aplicația rulează campionii salvați (max. 6), fiecare în mediul lui, **toți pe același teren** (seed-uri de la 2 000 000), plus opțional o mulțime de rachete aleatoare. Panoul **Weather** se poate schimba în timp ce campionii zboară.
+
+| UI | Interval | Implicit | Ce face |
+|---|---|---|---|
+| **Gravity** (slider + valoare) | −11.99 … −0.01 | −10.0 | Ca `problem.gravity` |
+| **Wind** | On / Off | Off | Activează vânt + turbulență |
+| **Wind power** | 0 – 20 | 15.0 | Forță laterală maximă |
+| **Turbulence** | 0 – 2 | 1.5 | Cuplu de rotație maxim |
+| **New terrain** | On / Off | On | On = teren aleator nou la fiecare aterizare; Off = același teren se repetă |
+| **Random crowd** | On / Off | On | 49 de rachete neantrenate (rețele aleatoare, `init_scale` 0.5) zboară alături, pentru contrast |
+
+- Schimbările de meteo se aplică **la următoarea aterizare**; butonul **Apply now** încheie zborul curent și repornește imediat cu noul meteo.
+- Contoarele **Landed** / **On pad** (rachete aterizate / aterizate cu ambele picioare pe platformă) se pot reseta cu **Reset counts**.
+- Util pentru prezentare: crește vântul sau schimbă gravitația ca să arăți robustețea (sau lipsa ei) a unui campion antrenat într-un mediu calm.
+
+---
+
+## 12. Fereastra Experiment
+
+Rulează fiecare **variantă** de `Runs per variant` ori, cu aceeași configurație de bază și **buget egal**, apoi compară statistic.
+
+| UI | Interval | Implicit | Ce face |
+|---|---|---|---|
+| **Base settings** | config JSON / setările curente | — | Configurația comună; fiecare variantă modifică câteva chei din ea |
+| **Variants** | listă (nume + suprascrieri `cheie=valoare`) | — | Fiecare variantă = un set de suprascrieri, ex. `mutation.sigma=0.5`. Nume unice; se pot edita, duplica, șterge |
+| **Runs per variant** | 1 – 200 | 30 | Numărul de rulări independente pe variantă; seed-urile sunt 1000, 1001, … (aceleași pentru toate variantele) |
+| **Budget in** | Episodes / Generations | Episodes | Cum se măsoară bugetul |
+| **Episodes** / **Generations** | 1 – 5 000 000 | pop × gens din bază | Bugetul efectiv |
+| **Workers** | 1 – 128 | nr. procesoare − 1 | Procese paralele (o rulare = un proces) |
+
+- **Budget = Episodes** — fiecare variantă primește același număr de episoade; numărul de generații = `⌈buget / (population_size × episodes_per_eval)⌉`. E modul corect când variantele schimbă populația sau `episodes_per_eval`. Presetele RQ4–RQ6 folosesc 20 000 de episoade (RQ4: 400 de generații la P = 50).
+- **Budget = Generations** — același număr de generații pentru toate; bugetul real diferă dacă variantele schimbă populația.
+- Pentru fiecare rulare, `target_fitness` și `stagnation_generations` sunt dezactivate (nu se oprește mai devreme), iar seed-ul e cel al rulării.
+- **Statistici** raportate: medie ± std, mediană, rata de succes (≥ 200 pe 100 de terenuri), episoade până la rezolvare, **Kruskal–Wallis** peste toate variantele, apoi teste pereche **Mann–Whitney U** bilaterale cu corecție **Holm**, și mărimea efectului **Cliff's δ**. „Fără diferență semnificativă" înseamnă p(Holm) ≥ 0.05, nu că variantele sunt egale — cu 30 de rulări putem detecta doar diferențe medii/mari.
+- Variantele din același `group` se compară doar între ele.
+
+---
+
+## 13. Setări recomandate
+
+Rezultatele din `experiments_out/*/summary.md` (30 de rulări / variantă, scor = media pe 100 de terenuri noi, „solved" = ≥ 200). Valoarea implicită din `presets/default.json` (tournament k = 3, uniform, σ = 0.2) are **media 157, 53 % rezolvate**.
+
+| Întrebare | Rezultat | Recomandare |
+|---|---|---|
+| **RQ1** Baselines | GA 157 (53 %) ≫ Hill Climbing −15 (0 %) ≈ Random Search −65 (0 %); GA e semnificativ mai bun decât ambele (Cliff's δ +0.74 / +0.95) | Folosim GA |
+| **RQ2** Selection | Tournament **k = 5**: 205 (**77 %**); k = 2: 193 (70 %); truncation 0.3: 175 (63 %); roulette: 147 (50 %); rank s = 1.7: 114 (40 %). Semnificativ: tournament k = 5 și k = 2 bat rank | `tournament`, **k = 5** |
+| **RQ3** Crossover | **BLX-0.5**: 236 (**90 %**, std 42 — cea mai mică varianță); neuron-wise 213 (77 %); one-point 196 (80 %); none 177 (60 %); uniform 157 (53 %). Doar BLX-0.5 e semnificativ mai bun decât `none` (p = 0.029) | `blx`, **α = 0.5** |
+| **RQ4** Mutation | **σ = 0.5**: 236 (**90 %**); σ = 0.2: 157 (53 %); σ = 0.1: 124 (43 %); σ = 0.05: 55 (17 %); decădere exponențială (0.3, γ = 0.985, σ_min = 0.02): 88 (20 %). σ = 0.5 bate semnificativ toate celelalte; decăderea e mai slabă decât σ = 0.2 | `gaussian`, **σ = 0.5 constant** |
+| **RQ5** Elitism | rulare începută (`experiments_out/…rq5_elitism`), încă **fără `summary.md`** | în așteptare |
+| **RQ6** Generalizare (seed policy) | încă **fără rezultate** | în așteptare |
+
+**Combinația recomandată provizoriu:** `tournament k = 5` + `BLX-α` cu `α = 0.5` + mutație `gaussian` cu `σ = 0.5` constant, `rate = 0.05`, `elitism = 2`, populație 50.
+
+**Atenție la interpretare:**
+- Toate experimentele au fost **un singur factor odată**, pornind de la configurația implicită. Combinația de mai sus **nu a fost testată împreună** — interacțiunile sunt posibile (de ex. un σ mare ar putea să nu se potrivească cu BLX) și trebuie o **rulare de confirmare** (30 de rulări, combinația vs. implicit).
+- **σ = 0.5 a fost cea mai mare valoare testată** și cea mai bună: optimul poate fi chiar mai sus (intervalul permis merge până la 2.0), dar nu știm. Merită testate, de pildă, 0.5 / 0.8 / 1.2.
+- Decăderea σ (schedule `exponential`) a fost **slabă** în configurația testată; nu o recomandăm.
+- Rata de succes pe 30 de rulări are incertitudine mare (±10–15 puncte procentuale); diferențele mici între variante vecine nu sunt semnificative (vezi tabelele din `summary.md`).
