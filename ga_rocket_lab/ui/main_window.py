@@ -135,9 +135,10 @@ class MainWindow(QMainWindow):
         hl = QHBoxLayout(self.h_left)
         hl.setContentsMargins(0, 0, 0, 0)
         hl.setSpacing(12)
-        hl.addWidget(label("GA Rocket Lab", "brand"))
         self.btn_menu = button("Menu", "menu", small=True)
         hl.addWidget(self.btn_menu)
+        self.btn_settings = button("Settings", "ghost", tip="Ctrl+,")  # Train mode only (see _set_header_page)
+        hl.addWidget(self.btn_settings)
         self.mode_pills = Pills(["Train", "Champion", "Runs"])
         self.mode_pills.setParent(self.header)
         self.btn_train, self.btn_champion, self.btn_runs = self.mode_pills.buttons
@@ -148,7 +149,6 @@ class MainWindow(QMainWindow):
         l = QHBoxLayout(w)
         l.setContentsMargins(0, 0, 0, 0)
         l.setSpacing(6)
-        self.btn_settings = button("Settings", "ghost", tip="Ctrl+,")
         self.speed_pills = Pills([s[0] for s in SPEEDS], small=True,
                                  tips=[f"Simulation speed (key {s[2]})" + (": no drawing, fastest training" if s[1] == TURBO else "")
                                        for s in SPEEDS])
@@ -156,7 +156,7 @@ class MainWindow(QMainWindow):
         self.btn_next = button("Next", "ghost", tip="Run exactly one generation, then pause (N)")
         self.btn_stop = button("Stop", tip="Stop and compute the final score (Ctrl+.)")
         self.btn_primary = button("Start", "primary", tip="Space")
-        for x in (self.btn_settings, self.speed_pills, self.btn_next, self.btn_stop, self.btn_primary):
+        for x in (self.speed_pills, self.btn_next, self.btn_stop, self.btn_primary):
             l.addWidget(x)
         self.h_right.addWidget(w)
         # champion actions
@@ -452,7 +452,7 @@ class MainWindow(QMainWindow):
         sim = self.sim
         sim.set_veil(None)
         if s == IDLE:
-            sim.set_hud([("Ready", True), (f" · {self.panel.config().population_size} rockets", False)])
+            sim.set_hud(None)
         elif s == RUNNING and self.speed == TURBO and self.worker is not None:
             sim.set_veil("Turbo", "Drawing is paused. Charts keep updating.")
             self._train_hud()
@@ -952,6 +952,7 @@ class MainWindow(QMainWindow):
             self.drawer.set_open_immediately(False)
             self.body.setCurrentIndex(1)
             self.h_right.setCurrentIndex(2)
+            self.btn_settings.setVisible(False)
             self.runs_tab.reload()
             if not self.runs_tab._selected_row():
                 self.runs_tab.select_first()
@@ -960,6 +961,7 @@ class MainWindow(QMainWindow):
             self.body.setCurrentIndex(0)
             self.side_stack.setCurrentIndex(0)
             self.h_right.setCurrentIndex(0)
+            self.btn_settings.setVisible(True)
             if self.state == IDLE:
                 self.drawer.open_drawer()
             self._idle_key = None
@@ -982,6 +984,7 @@ class MainWindow(QMainWindow):
         self.body.setCurrentIndex(0)
         self.side_stack.setCurrentIndex(1)
         self.h_right.setCurrentIndex(1)
+        self.btn_settings.setVisible(False)
         if self.speed == TURBO:
             self.speed_buttons[2].click()
         self.speed_buttons[3].setEnabled(False)
