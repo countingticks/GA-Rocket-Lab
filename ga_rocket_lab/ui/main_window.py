@@ -1029,11 +1029,25 @@ class MainWindow(QMainWindow):
         runs_dir().mkdir(exist_ok=True)
         os.startfile(str(runs_dir()))  # noqa: S606
 
+    def _ensure_experiment_window(self):
+        from .experiment_window import ExperimentWindow
+
+        if self._experiment_window is None:
+            self._experiment_window = ExperimentWindow(self.panel.config, self.settings)
+            self._experiment_window.set_base(self.panel.config(), "Current panel configuration")
+        return self._experiment_window
+
     def open_experiment_window(self) -> None:
-        QMessageBox.information(self, "Experiment", "The experiment window is not available yet.")
+        w = self._ensure_experiment_window()
+        w.show()
+        w.raise_()
+        w.activateWindow()
 
     def open_past_experiment(self) -> None:
-        QMessageBox.information(self, "Experiment", "The experiment window is not available yet.")
+        w = self._ensure_experiment_window()
+        w.show()
+        w.raise_()
+        w.open_past()
 
     def reset_layout(self) -> None:
         self.hsplit.setSizes([340, max(900, self.width() - 340)])
@@ -1137,6 +1151,8 @@ class MainWindow(QMainWindow):
             self._wait_worker()
         self._stop_replay_worker()
         self._stop_champion_worker()
+        if self._experiment_window is not None:
+            self._experiment_window.close()
         if self._idle_problem is not None:
             self._idle_problem.close()
         self._save_settings()

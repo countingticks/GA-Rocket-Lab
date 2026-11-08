@@ -1,0 +1,40 @@
+{
+  "name": "rq3_crossover",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "None",
+      "overrides": {
+        "crossover.method": "none"
+      }
+    },
+    {
+      "name": "Uniform",
+      "overrides": {
+        "crossover.method": "uniform"
+      }
+    },
+    {
+      "name": "One-point",
+      "overrides": {
+        "crossover.method": "one_point"
+      }
+    },
+    {
+      "name": "BLX-0.5",
+      "overrides": {
+        "crossover.method": "blx",
+        "crossover.alpha": 0.5
+      }
+    },
+    {
+      "name": "Neuron-wise",
+      "overrides": {
+        "crossover.method": "neuron"
+      }
+    }
+  ]
+}

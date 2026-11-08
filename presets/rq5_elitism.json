@@ -1,0 +1,33 @@
+{
+  "name": "rq5_elitism",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "Elites=0",
+      "overrides": {
+        "elitism": 0
+      }
+    },
+    {
+      "name": "Elites=1",
+      "overrides": {
+        "elitism": 1
+      }
+    },
+    {
+      "name": "Elites=2",
+      "overrides": {
+        "elitism": 2
+      }
+    },
+    {
+      "name": "Elites=5",
+      "overrides": {
+        "elitism": 5
+      }
+    }
+  ]
+}

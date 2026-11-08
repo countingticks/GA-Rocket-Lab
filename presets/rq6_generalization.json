@@ -1,0 +1,21 @@
+{
+  "name": "rq6_generalization",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "Per generation",
+      "overrides": {
+        "evaluation.seed_policy": "per_generation"
+      }
+    },
+    {
+      "name": "Fixed seeds",
+      "overrides": {
+        "evaluation.seed_policy": "fixed"
+      }
+    }
+  ]
+}

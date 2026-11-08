@@ -172,3 +172,38 @@ def test_champion_mode_two_champions_and_weather(win, tmp_path):
     w.btn_pause.click()
     w.btn_train.click()
     assert w.mode == "train" and w.state == "idle"
+
+
+def test_experiment_window_small_experiment_and_cancel(win, tmp_path, monkeypatch):
+    import ga_rocket_lab.experiments.runner as runner_mod
+
+    monkeypatch.setattr(runner_mod, "experiments_dir", lambda: tmp_path / "exp")
+    app, w = win
+    w.panel.set_config(Config.from_dict({"problem": {"name": "lunar_lander"}, "population_size": 8, "max_generations": 4,
+                                         "evaluation": {"val_every": 2, "val_episodes": 2, "final_episodes": 10}}))
+    ew = w._ensure_experiment_window()
+    ew.show()
+    ew.set_base(w.panel.config(), "test")
+    from ga_rocket_lab.experiments.runner import Variant
+
+    ew._set_variants([Variant("A", {"selection.method": "roulette"}), Variant("B", {"elitism": 0}),
+                      Variant("C", {"mutation.sigma": 0.1})])
+    ew.runs_spin.setValue(3)
+    ew.workers_spin.setValue(3)
+    ew.budget_spin.setValue(64)
+    assert "9 runs" in ew.estimate.text()
+    ew.run_btn.click()
+    assert ew.is_running()
+    assert pump(app, until=lambda: not ew.is_running(), timeout=180)
+    assert ew.analysis is not None and not ew.analysis.partial
+    assert ew.summary_table.rowCount() == 3 and ew.test_table.rowCount() == 3
+    assert not ew._pix["box"].isNull() and not ew._pix["conv"].isNull()
+    # cancel: a bigger run is stopped quickly and shows partial results
+    ew.runs_spin.setValue(30)
+    ew.budget_spin.setValue(400)
+    ew.run_btn.click()
+    pump(app, 3.0)
+    ew.cancel_btn.click()
+    assert pump(app, until=lambda: not ew.is_running(), timeout=60)
+    assert ew.analysis.partial
+    ew.close()

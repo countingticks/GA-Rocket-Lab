@@ -45,3 +45,13 @@ Running log of decisions not covered by SPEC.md.
 - Stats bar in Champion mode: Episode + (Landed, Mean) for the first three ticked champions; the left-panel results table lists all ticked champions.
 - Network view: Train = best individual of the previous generation (live activations unless Turbo), Replay = replayed genome, Champion = combo to choose which champion.
 - Champions exported from the long runs: `ga_p100_k1_sigma0.2` (final 267.8), `ga_p100_k3_sigma_exp` (264.7), `ga_p150_k3_sigma0.1` (268.4); independent 200-episode checks: 271.6 / 270.2 / 262.6 mean reward.
+
+## M6
+- `matplotlib` added as a dependency: `boxplot.png` / `convergence.png` are written headlessly (Agg, dark style); the Results tab shows those same PNGs.
+- Experiment seeds: run `i` of every variant uses seed `1000 + i` (paired across variants). target_fitness / stagnation are forced off; `max_generations = ceil(budget / (P*K))` in episode mode, so the budget is respected within one generation. A run's finished state is `result.json`: re-running into the same folder skips finished runs.
+- Convergence plot = mean (+ IQR band over runs) of the *best validation score so far* vs training episodes (validation, not best-of-generation, because per-generation terrains make raw best-ever optimistic).
+- "Episodes to solve" = training episodes used when the first validation >= 200 occurred (only in runs that ended solved).
+- `Variant.group` (optional): variants are only compared with the same group (used by `rqfast_rastrigin`: Selection vs Crossover). Holm and Kruskal–Wallis are per group.
+- Hill climbing in the experiments is the (1+(P-1)) batch hill climber described in M1.
+- RQ budget: 20 000 training episodes per run (P=50 x 400 generations), 30 runs per variant; the ExperimentWindow estimate uses `sec_per_episode` stored in QSettings after the first finished experiment (default 0.007 s).
+- RQ1–RQ6 on LunarLander are launched with `scripts/run_all_rq.sh`; outputs in `experiments_out/` (git-ignored); chosen results copied to `results/`.

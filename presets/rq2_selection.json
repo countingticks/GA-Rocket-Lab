@@ -1,0 +1,43 @@
+{
+  "name": "rq2_selection",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "Roulette",
+      "overrides": {
+        "selection.method": "roulette"
+      }
+    },
+    {
+      "name": "Rank s=1.7",
+      "overrides": {
+        "selection.method": "rank",
+        "selection.s": 1.7
+      }
+    },
+    {
+      "name": "Tournament k=2",
+      "overrides": {
+        "selection.method": "tournament",
+        "selection.k": 2
+      }
+    },
+    {
+      "name": "Tournament k=5",
+      "overrides": {
+        "selection.method": "tournament",
+        "selection.k": 5
+      }
+    },
+    {
+      "name": "Truncation 0.3",
+      "overrides": {
+        "selection.method": "truncation",
+        "selection.tau": 0.3
+      }
+    }
+  ]
+}

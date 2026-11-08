@@ -1,0 +1,96 @@
+{
+  "name": "rqfast_rastrigin",
+  "base_config": "presets/rastrigin.json",
+  "base_overrides": {
+    "problem.dim": 30,
+    "population_size": 50,
+    "mutation.rate": 0.1,
+    "mutation.sigma": 0.3,
+    "mutation.schedule": "exponential",
+    "mutation.gamma": 0.99,
+    "mutation.sigma_min": 0.02,
+    "evaluation.val_every": 10,
+    "evaluation.val_episodes": 1,
+    "evaluation.final_episodes": 10,
+    "selection.method": "tournament",
+    "selection.k": 3,
+    "crossover.method": "uniform"
+  },
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "Sel: Roulette",
+      "overrides": {
+        "selection.method": "roulette"
+      },
+      "group": "Selection"
+    },
+    {
+      "name": "Sel: Rank s=1.7",
+      "overrides": {
+        "selection.method": "rank"
+      },
+      "group": "Selection"
+    },
+    {
+      "name": "Sel: Tournament k=2",
+      "overrides": {
+        "selection.method": "tournament",
+        "selection.k": 2
+      },
+      "group": "Selection"
+    },
+    {
+      "name": "Sel: Tournament k=5",
+      "overrides": {
+        "selection.method": "tournament",
+        "selection.k": 5
+      },
+      "group": "Selection"
+    },
+    {
+      "name": "Sel: Truncation 0.3",
+      "overrides": {
+        "selection.method": "truncation"
+      },
+      "group": "Selection"
+    },
+    {
+      "name": "Cx: None",
+      "overrides": {
+        "crossover.method": "none"
+      },
+      "group": "Crossover"
+    },
+    {
+      "name": "Cx: Uniform",
+      "overrides": {
+        "crossover.method": "uniform"
+      },
+      "group": "Crossover"
+    },
+    {
+      "name": "Cx: One-point",
+      "overrides": {
+        "crossover.method": "one_point"
+      },
+      "group": "Crossover"
+    },
+    {
+      "name": "Cx: BLX-0.5",
+      "overrides": {
+        "crossover.method": "blx"
+      },
+      "group": "Crossover"
+    },
+    {
+      "name": "Cx: Arithmetic",
+      "overrides": {
+        "crossover.method": "arithmetic"
+      },
+      "group": "Crossover"
+    }
+  ]
+}

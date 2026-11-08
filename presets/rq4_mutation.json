@@ -1,0 +1,42 @@
+{
+  "name": "rq4_mutation",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "sigma=0.05",
+      "overrides": {
+        "mutation.sigma": 0.05
+      }
+    },
+    {
+      "name": "sigma=0.1",
+      "overrides": {
+        "mutation.sigma": 0.1
+      }
+    },
+    {
+      "name": "sigma=0.2",
+      "overrides": {
+        "mutation.sigma": 0.2
+      }
+    },
+    {
+      "name": "sigma=0.5",
+      "overrides": {
+        "mutation.sigma": 0.5
+      }
+    },
+    {
+      "name": "sigma exp. decay",
+      "overrides": {
+        "mutation.sigma": 0.3,
+        "mutation.schedule": "exponential",
+        "mutation.gamma": 0.985,
+        "mutation.sigma_min": 0.02
+      }
+    }
+  ]
+}

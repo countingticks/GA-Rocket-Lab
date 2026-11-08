@@ -1,0 +1,25 @@
+{
+  "name": "rq1_baselines",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "Genetic Algorithm",
+      "overrides": {}
+    },
+    {
+      "name": "Hill Climbing",
+      "overrides": {
+        "algorithm": "hill_climbing"
+      }
+    },
+    {
+      "name": "Random Search",
+      "overrides": {
+        "algorithm": "random_search"
+      }
+    }
+  ]
+}
