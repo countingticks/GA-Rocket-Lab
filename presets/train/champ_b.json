@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "champ_b",
+  "problem": {
+    "name": "lunar_lander",
+    "gravity": -10.0,
+    "enable_wind": false,
+    "wind_power": 15.0,
+    "turbulence_power": 1.5
+  },
+  "algorithm": "ga",
+  "seed": 2,
+  "population_size": 100,
+  "max_generations": 400,
+  "target_fitness": null,
+  "stagnation_generations": null,
+  "selection": {
+    "method": "tournament",
+    "k": 3,
+    "s": 1.7,
+    "tau": 0.3
+  },
+  "crossover": {
+    "method": "uniform",
+    "rate": 0.8,
+    "p_swap": 0.5,
+    "alpha": 0.5,
+    "eta": 15
+  },
+  "mutation": {
+    "method": "gaussian",
+    "rate": 0.05,
+    "sigma": 0.15,
+    "schedule": "exponential",
+    "sigma_min": 0.02,
+    "gamma": 0.995,
+    "clip": null
+  },
+  "elitism": 5,
+  "evaluation": {
+    "episodes_per_eval": 3,
+    "seed_policy": "per_generation",
+    "val_every": 5,
+    "val_episodes": 20,
+    "final_episodes": 100
+  },
+  "network": {
+    "hidden": [
+      16
+    ],
+    "activation": "tanh",
+    "init_scale": 0.5
+  }
+}

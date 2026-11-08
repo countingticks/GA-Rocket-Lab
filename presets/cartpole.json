@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "",
+  "problem": {"name": "cartpole"},
+  "algorithm": "ga",
+  "seed": 0,
+  "population_size": 50,
+  "max_generations": 50,
+  "target_fitness": 475,
+  "selection": {"method": "tournament", "k": 3},
+  "crossover": {"method": "uniform", "rate": 0.8},
+  "mutation": {"method": "gaussian", "rate": 0.1, "sigma": 0.3},
+  "elitism": 2,
+  "evaluation": {"episodes_per_eval": 1, "val_every": 1, "val_episodes": 10, "final_episodes": 20},
+  "network": {"hidden": [8], "activation": "tanh", "init_scale": 0.5}
+}

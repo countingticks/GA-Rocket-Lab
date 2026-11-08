@@ -16,3 +16,10 @@ Running log of decisions not covered by SPEC.md.
 - Diversity sampling uses its own RNG stream (SeedSequence([seed, 7777, gen])) so it never perturbs the evolution stream.
 - Final score: validation is also run on the last evaluated best-of-generation if it was not validated, then the best-validated genome gets `final_episodes` fresh seeds.
 - `session.RunSession` is the single place that couples engine + recorder + `best.json`; CLI, experiments and the UI worker use it.
+
+## M2
+- `sim/population_runner.Lockstep` is a stepping API (reset/step) shared by training (`problems/gym_control.py`) and, later, Champion mode with several networks.
+- LunarLander outcome classification: `not lander.awake` -> landed; else `|x| >= 1` -> out_of_bounds; else crashed; truncation -> timeout. Terrain polyline = first point of each `sky_polys` entry + last point of the last one (11 points).
+- Snapshot building is requested through an optional `on_step.want()` hook (plus always on the last step), so Turbo/high speeds don't pay for snapshots that would not be drawn.
+- Long LunarLander trainings are launched from `presets/train/*.json` via the CLI (see README for the chosen champion settings).
+- CartPole preset: hidden=[8], target 475 on validation; seeds 0-4 all reach val 500 in <= 11 generations.
