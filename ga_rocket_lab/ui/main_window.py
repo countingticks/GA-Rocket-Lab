@@ -13,7 +13,7 @@ import numpy as np
 from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                               QMainWindow, QMessageBox, QProgressBar, QPushButton, QSpinBox, QSplitter,
+                               QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter,
                                QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
 from ..champion import load_champions
@@ -107,7 +107,12 @@ class MainWindow(QMainWindow):
         self.panel = ControlPanel()
         self.left_stack.addWidget(self.panel)
         self.champ_panel = ChampionPanel()
-        self.left_stack.addWidget(self.champ_panel)
+        champ_scroll = QScrollArea()
+        champ_scroll.setWidgetResizable(True)
+        champ_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        champ_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        champ_scroll.setWidget(self.champ_panel)
+        self.left_stack.addWidget(champ_scroll)
         self.left_stack.setMinimumWidth(300)
         self.hsplit.addWidget(self.left_stack)
 
@@ -827,6 +832,7 @@ class MainWindow(QMainWindow):
             self.stats_bar.reset()
         self.network.combo.hide()
         self._show_train_network()
+        self.status("Ready" if self.state == IDLE else "Back in Train mode")
         self._set_state(self.state)
         if self.state == IDLE:
             self._idle_key = None
@@ -911,6 +917,8 @@ class MainWindow(QMainWindow):
         self.act_exit_replay.setEnabled(False)
 
     def _on_champion_frame(self, snap: Snapshot) -> None:
+        if self.mode != "champion" or self.sender() is not self.champ_worker:
+            return  # a late frame from a worker that was already stopped
         self.sim.set_snapshot(snap)
         st = snap.state
         self.sim.info_text = (f"Episode #{self._champ_episode}  Step {snap.step}/1000  Flying {int((st == -1).sum())}  "
@@ -998,11 +1006,15 @@ class MainWindow(QMainWindow):
                                      "No best individual yet (generation 0)")
 
     def _on_train_frame(self, snap: Snapshot) -> None:
+        if self.mode != "train" or self.state == REPLAY:
+            return
         self.sim.set_snapshot(snap)
         if self._network_visible() and self._train_best_genome is not None and len(snap.obs):
             self.network.update_obs(snap.obs[0], self.speed != TURBO)
 
     def _on_replay_frame(self, snap: Snapshot) -> None:
+        if self.state != REPLAY or self.sender() is not self.replay_worker:
+            return
         self.sim.set_snapshot(snap)
         if self._network_visible():
             self.network.update_obs(snap.obs[0], True)
