@@ -55,7 +55,7 @@ class Group(QWidget):
         self.header = _ClickableRow()
         self.header.setCursor(Qt.CursorShape.PointingHandCursor)
         hl = QHBoxLayout(self.header)
-        hl.setContentsMargins(0, 14, 0, 8)
+        hl.setContentsMargins(0, 22, 0, 10)
         self.title_lab = label(title, "group")
         self.meta_lab = label("", "meta")
         hl.addWidget(self.title_lab)
@@ -64,8 +64,8 @@ class Group(QWidget):
         lay.addWidget(self.header)
         self.body = QWidget()
         self.rows = QVBoxLayout(self.body)
-        self.rows.setContentsMargins(0, 0, 0, 8)
-        self.rows.setSpacing(8)
+        self.rows.setContentsMargins(12, 0, 0, 10)
+        self.rows.setSpacing(4)
         lay.addWidget(self.body)
         self.header.clicked.connect(lambda: self.set_collapsed(not self._collapsed, user=True))
         self._apply()
@@ -96,7 +96,7 @@ class Group(QWidget):
         theme.set_variant(self.title_lab, "closed", c)
         theme.set_variant(self.meta_lab, "closed", c)
         self.meta_lab.setText(self._summary if self._collapsed else self._meta)
-        self.header.layout().setContentsMargins(0, 14, 0, 8 if not self._collapsed else 6)
+        self.header.layout().setContentsMargins(0, 22, 0, 10 if not self._collapsed else 8)
 
 
 @dataclass
@@ -225,7 +225,7 @@ class ControlPanel(QWidget):
         ll.setSpacing(0)
         ll.addWidget(divider())
         row = QHBoxLayout()
-        row.setContentsMargins(0, 14, 0, 8)
+        row.setContentsMargins(0, 22, 0, 10)
         t = label("Run, network, environment", "group")
         theme.set_variant(t, "closed", "true")
         m = label("locked while training", "meta")

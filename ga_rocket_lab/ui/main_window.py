@@ -137,7 +137,7 @@ class MainWindow(QMainWindow):
         hl.setSpacing(12)
         self.btn_menu = button("Menu", "menu", small=True)
         hl.addWidget(self.btn_menu)
-        self.btn_settings = button("Settings", "ghost", tip="Ctrl+,")  # Train mode only (see _set_header_page)
+        self.btn_settings = button("Settings", "menu", small=True, tip="Ctrl+,")  # Train mode only (see _set_header_page)
         hl.addWidget(self.btn_settings)
         self.mode_pills = Pills(["Train", "Champion", "Runs"])
         self.mode_pills.setParent(self.header)

@@ -23,7 +23,7 @@ QLabel#Toast[error="true"] { color: {{BAD}}; }
 QLabel { background: transparent; }
 QLabel[role="brand"] { font-size: 14px; font-weight: 600; }
 QLabel[role="title"] { font-size: 15px; font-weight: 500; }
-QLabel[role="group"] { font-size: 13px; font-weight: 500; }
+QLabel[role="group"] { font-size: 14px; font-weight: 600; color: {{INK}}; }
 QLabel[role="group"][closed="true"] { color: {{INK_2}}; }
 QLabel[role="meta"] { font-size: 12px; color: {{INK_4}}; }
 QLabel[role="meta"][closed="true"] { font-family: "{{MONO}}"; color: {{INK_3}}; }
@@ -63,9 +63,9 @@ QPushButton[variant="ghost"]:hover { background: {{HOVER}}; color: {{INK}}; }
 QPushButton[variant="ghost"]:focus { border: 2px solid {{FOCUS}}; }
 QPushButton[variant="ghost"]:disabled { border-color: transparent; color: {{INK_4}}; }
 
-QPushButton[variant="menu"] { border-color: transparent; color: {{INK_3}}; padding: 0 8px; }
+QPushButton[variant="menu"] { border-color: transparent; color: {{INK_2}}; padding: 0 12px; }
 QPushButton[variant="menu"]:hover { background: {{HOVER}}; color: {{INK}}; }
-QPushButton[variant="menu"]:focus { border: 2px solid {{FOCUS}}; padding: 0 6px; }
+QPushButton[variant="menu"]:focus { border: 2px solid {{FOCUS}}; padding: 0 10px; }
 QPushButton[variant="danger"] { border-color: transparent; color: {{BAD}}; }
 QPushButton[variant="danger"]:hover { background: {{HOVER}}; }
 QPushButton[variant="danger"]:disabled { color: {{INK_4}}; }
