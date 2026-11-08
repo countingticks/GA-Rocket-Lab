@@ -167,7 +167,6 @@ class ChampionPanel(QWidget):
         wl.addLayout(self._row("Turbulence", self._fill(self.turb)))
         wl.addLayout(self._row("New terrain", self._right(self.new_terrain)))
         wl.addLayout(self._row("Random crowd", self._right(self.crowd_check)))
-        wl.addStretch()
         foot = QHBoxLayout()
         self.pending_label = label("Applies on the next landing", "notice")
         self.pending_label.hide()
@@ -176,6 +175,7 @@ class ChampionPanel(QWidget):
         foot.addStretch()
         foot.addWidget(self.btn_apply)
         wl.addLayout(foot)
+        wl.addStretch()
         root.addWidget(self.card_weather, 1)
 
         self.crowd_check.toggled.connect(lambda *_: self._emit_selection())

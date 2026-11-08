@@ -369,3 +369,41 @@ def test_toast_and_escape_priorities(win):
     assert w.drawer.is_open
     w.on_escape()
     assert not w.drawer.is_open
+
+
+def test_champion_landed_counters_increment_and_reset(win):
+    import numpy as np
+
+    from ga_rocket_lab.champion import Champion
+    from ga_rocket_lab.nn.mlp import MLP
+
+    app, w = win
+    m = MLP([8, 16, 4])
+    rng = np.random.default_rng(1)
+    champs = [Champion(f"c{i}", (16,), "tanh", rng.normal(size=m.n_genes)) for i in range(2)]
+    cp = w.champ_panel
+    cp.set_champions(champs, None)
+    for r in cp.rows:
+        r.check.setChecked(True)
+    cp.add_results([(True, 250.0), (False, -100.0)])
+    cp.add_results([(True, 240.0), (True, 10.0)])
+    assert cp.rows[0].count.text().startswith("2")
+    assert cp.rows[1].count.text().startswith("1")
+    assert cp.result_rows()[1][2:4] == (2, 1)
+    cp.mark_weather_applied(True)  # a weather change starts a fresh tally
+    assert cp.rows[0].count.text().count("—") == 1
+
+
+def test_toggle_whole_shape_is_clickable(win):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    app, w = win
+    for chk in (w.champ_panel.wind_check, w.panel.adv_check):
+        chk.show()
+        before = chk.isChecked()
+        for x in (2, chk.width() - 3):  # both extreme edges
+            QTest.mouseClick(chk, Qt.MouseButton.LeftButton, pos=QPoint(x, chk.height() // 2))
+        assert chk.isChecked() == before  # two clicks -> back where it started, so both registered
+        QTest.mouseClick(chk, Qt.MouseButton.LeftButton, pos=QPoint(chk.width() - 3, chk.height() // 2))
+        assert chk.isChecked() != before

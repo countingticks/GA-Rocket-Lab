@@ -126,14 +126,16 @@ def main() -> None:
         r.check.setChecked(True)
     win.speed_buttons[2].click()
     pump(app, 22)
-    cp.wind_check.setChecked(True)
-    cp.wind_power.setValue(18.0)
+    # the new weather stays pending (it would reset the landed counters when the next landing starts)
     t0 = time.time()
     while time.time() - t0 < 60:
         pump(app, 0.05)
         s = win.sim.snap
         if s is not None and 70 < s.step < 160:
             break
+    cp.wind_check.setChecked(True)
+    cp.wind_power.setValue(18.0)
+    pump(app, 0.3)
     snap(win, "08_champion.png")
     win._on_mode(0)
     win.mode_pills.set_index(0)

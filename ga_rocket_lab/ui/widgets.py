@@ -165,6 +165,9 @@ class CheckBox(QCheckBox):
     def sizeHint(self):  # noqa: N802
         return self.size()
 
+    def hitButton(self, pos) -> bool:  # noqa: N802
+        return self.rect().contains(pos)  # the whole painted shape, not just the style's indicator rect
+
     def set_locked(self, on: bool) -> None:
         self.locked = on
         self.setCursor(Qt.CursorShape.ArrowCursor if on else Qt.CursorShape.PointingHandCursor)

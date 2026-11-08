@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 
 from ..ga.history import GenerationStats
@@ -92,7 +92,9 @@ class ScoreCard(Card):
         lay.addWidget(self.k)
         self.hero = QLabel("—")
         self.hero.setProperty("tone", "dim")
-        self.hero.setFont(theme.mono(52, 500, 96))
+        hf = theme.sans(52, 500)
+        hf.setFeature(QFont.Tag("tnum"), 1)  # tabular figures keep the digits from jumping as the score changes
+        self.hero.setFont(hf)
         self.hero.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.hero)
         self.sub = QLabel("Press Start to train")
