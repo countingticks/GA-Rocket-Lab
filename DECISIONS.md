@@ -37,3 +37,11 @@ Running log of decisions not covered by SPEC.md.
 - Run rename only edits `name` in `summary.json` (the folder name keeps its original suffix).
 - Closing during a run: "Stop & save" waits for the final evaluation; "Discard" deletes the run folder.
 - UI tests run offscreen (`tests/test_ui.py`); `scripts/ui_harness.py` renders real screenshots on the Windows platform for visual checks.
+
+## M5
+- Champion mode runs in `ChampionWorker`: one `Lockstep` with one `Group` per champion (own MLP) plus one crowd group (random genomes, fixed RNG seed 0, architecture of the first ticked champion). Seeds: `2_000_000 + episode counter`; with "New terrain" off the same seed repeats.
+- Weather edits are pushed to the worker immediately but only applied at the next episode start (the panel shows "Applies on next episode" until the worker reports it); [Apply now] aborts the current episode (not counted). Counters reset when the weather really changes.
+- Any change of the ticked champions / crowd settings restarts the champion worker (counters reset). Turbo is disabled in Champion mode (switches to 16x on entry).
+- Stats bar in Champion mode: Episode + (Landed, Mean) for the first three ticked champions; the left-panel results table lists all ticked champions.
+- Network view: Train = best individual of the previous generation (live activations unless Turbo), Replay = replayed genome, Champion = combo to choose which champion.
+- Champions exported from the long runs: `ga_p100_k1_sigma0.2` (final 267.8), `ga_p100_k3_sigma_exp` (264.7), `ga_p150_k3_sigma0.1` (268.4); independent 200-episode checks: 271.6 / 270.2 / 262.6 mean reward.

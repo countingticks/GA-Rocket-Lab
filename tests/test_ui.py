@@ -139,3 +139,36 @@ def test_next_gen_pauses_after_one_generation(win):
     assert w.state == "paused"
     w.btn_stop.click()
     assert pump(app, until=lambda: w.state == "finished", timeout=90)
+
+
+def test_champion_mode_two_champions_and_weather(win, tmp_path):
+    import numpy as np
+
+    from ga_rocket_lab.champion import Champion
+    from ga_rocket_lab.nn.mlp import MLP
+
+    app, w = win
+    rng = np.random.default_rng(0)
+    m = MLP([8, 16, 4])
+    champs = [Champion(f"c{i}", (16,), "tanh", rng.normal(size=m.n_genes), source={"val_score": 1.0 * i}) for i in range(2)]
+    w.champ_panel.set_champions(champs, None)
+    for i in range(2):
+        w.champ_panel.list.item(i).setCheckState(__import__("PySide6.QtCore", fromlist=["Qt"]).Qt.CheckState.Checked)
+    w.champ_panel.crowd_spin.setValue(5)
+    w.speed_buttons[2].click()
+    w.btn_champion.click()
+    assert w.mode == "champion" and w.champ_state == "running"
+    assert pump(app, until=lambda: len(w.sim.roles) == 7 and w.champ_panel.results.get(0, [0])[0] >= 2, timeout=60)
+    assert sorted(set(w.sim.roles.tolist())) == [0, 10, 11]
+    assert w.champ_panel.results[0][0] == w.champ_panel.results[1][0]
+    n_ep = w._champ_episode
+    assert n_ep >= 1  # new terrain each episode
+    w.champ_panel.wind_check.setChecked(True)
+    assert w.champ_panel.pending_label.isVisible()
+    w.champ_panel.btn_apply.click()
+    assert pump(app, until=lambda: not w.champ_panel.pending_label.isVisible(), timeout=30)
+    w.btn_pause.click()
+    assert w.champ_state == "paused"
+    w.btn_pause.click()
+    w.btn_train.click()
+    assert w.mode == "train" and w.state == "idle"

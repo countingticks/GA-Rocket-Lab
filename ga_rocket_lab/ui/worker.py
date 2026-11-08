@@ -235,3 +235,112 @@ class ReplayWorker(SimWorker):
         finally:
             if prob is not None:
                 prob.close()
+
+
+class ChampionWorker(SimWorker):
+    """Champion mode: each champion flies in its own environment, all on the same seed (SPEC 8)."""
+
+    episode_started = Signal(int, bool)  # episode counter, weather was (re)applied
+    episode_result = Signal(object)  # list of (landed: bool, score: float), one per champion
+    episode_ended = Signal()
+
+    HOLD_SECONDS = 1.0
+
+    def __init__(self, champions: list, weather: dict, new_terrain: bool, crowd: int, speed: float = 1.0,
+                 counter_start: int = 0):
+        super().__init__(speed if speed != TURBO else 16.0)
+        self.champions = champions  # list of ga_rocket_lab.champion.Champion
+        self.new_terrain = new_terrain
+        self.crowd = crowd
+        self._weather = dict(weather)
+        self._weather_dirty = True
+        self._applied_weather: dict | None = None
+        self._apply_now = False
+        self._lock = threading.Lock()
+        self.counter = counter_start
+        self._fixed_seed_counter = counter_start
+
+    def set_speed(self, speed: float) -> None:
+        super().set_speed(speed if speed != TURBO else 16.0)
+
+    def set_weather(self, weather: dict) -> None:
+        with self._lock:
+            self._weather = dict(weather)
+
+    def apply_now(self) -> None:
+        self._apply_now = True
+
+    def _hold(self, seconds: float) -> None:
+        t_end = time.perf_counter() + seconds
+        while time.perf_counter() < t_end and not self._stop_flag and not self._apply_now:
+            if self.checkpoint_idle():
+                return
+            time.sleep(0.02)
+
+    def checkpoint_idle(self) -> bool:
+        if self._stop_flag:
+            return True
+        if not self._run_ok.is_set():
+            self._wait_if_paused()
+        return self._stop_flag
+
+    def run(self) -> None:
+        from ..config import Config
+        from ..evaluate import champion_config
+        from ..nn.mlp import MLP
+        from ..problems.lunar_lander import LunarLander, lander_snapshot
+        from ..sim.population_runner import Group, Lockstep
+
+        prob = None
+        try:
+            first = self.champions[0]
+            prob = LunarLander(champion_config(first))
+            mlps = [MLP([8, *c.hidden, 4], c.activation) for c in self.champions]
+            groups = [Group(m, c.genome[None, :]) for m, c in zip(mlps, self.champions)]
+            if self.crowd > 0:
+                rng = np.random.Generator(np.random.PCG64(0))
+                groups.append(Group(mlps[0], mlps[0].init_population(self.crowd, rng, 0.5)))
+            n = sum(g.genomes.shape[0] for g in groups)
+            self.state_changed.emit("running")
+            while not self._stop_flag:
+                with self._lock:
+                    weather = dict(self._weather)
+                changed = weather != self._applied_weather
+                prob.set_weather(**weather)
+                self._applied_weather = weather
+                envs = prob.envs(n)
+                for e in envs:
+                    prob.prepare_env(e)
+                run = Lockstep(envs, groups, prob.classify)
+                seed = 2_000_000 + (self.counter if self.new_terrain else self._fixed_seed_counter)
+                run.reset([seed] * n)
+                self._apply_now = False
+                self.episode_started.emit(self.counter, changed)
+                self._sink(lander_snapshot(run, True, 0))
+                aborted = False
+                while run.step():
+                    if self._sink.want():
+                        self._sink(lander_snapshot(run, False, 0))
+                    if self.checkpoint() or self._apply_now:
+                        aborted = True
+                        break
+                if self._stop_flag:
+                    break
+                self._sink(lander_snapshot(run, False, 0))
+                if not aborted:
+                    from ..sim.snapshot import LANDED
+
+                    k = len(self.champions)
+                    self.episode_result.emit([(bool(run.outcome[i] == LANDED), float(run.total[i])) for i in range(k)])
+                    self._hold(self.HOLD_SECONDS)
+                    if self.new_terrain:
+                        self.counter += 1
+                else:
+                    self.counter += 1 if self.new_terrain else 0
+                self.episode_ended.emit()
+        except Exception as exc:
+            log.error("champion worker failed: %s", traceback.format_exc())
+            self.error.emit(f"{type(exc).__name__}: {exc}")
+        finally:
+            if prob is not None:
+                prob.close()

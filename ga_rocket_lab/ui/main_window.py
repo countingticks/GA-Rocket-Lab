@@ -16,18 +16,21 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialo
                                QMainWindow, QMessageBox, QProgressBar, QPushButton, QSpinBox, QSplitter,
                                QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
+from ..champion import load_champions
 from ..config import Config
 from ..ga.engine import episode_seed
 from ..ga.history import GenerationStats
-from ..paths import presets_dir, runs_dir
+from ..paths import champions_dir, presets_dir, runs_dir
 from ..sim.snapshot import CRASHED, LANDED, OUT_OF_BOUNDS, TIMEOUT, Snapshot
 from . import theme
 from .charts import DiversityChart, FitnessChart
+from .champion_panel import ChampionPanel
 from .control_panel import MODE_EDIT, MODE_LOCKED, MODE_TWEAK, ControlPanel
+from .network_view import NetworkView
 from .runs_tab import RunsTab
-from .sim_view import (ROLE_BEST, ROLE_CROWD, ROLE_ELITE, SHOW_ALL, SHOW_BEST, SHOW_ELITES, SimView)
+from .sim_view import (ROLE_BEST, ROLE_CHAMP0, ROLE_CROWD, ROLE_ELITE, SHOW_ALL, SHOW_BEST, SHOW_ELITES, SimView)
 from .stats_bar import StatsBar
-from .worker import TURBO, ReplayWorker, TrainWorker
+from .worker import TURBO, ChampionWorker, ReplayWorker, TrainWorker
 
 log = logging.getLogger(__name__)
 
@@ -72,11 +75,19 @@ class MainWindow(QMainWindow):
         self._idle_problem = None
         self._eff_text = ""
         self._gen_times: list[float] = []
+        self.champ_worker: ChampionWorker | None = None
+        self.champ_state = "stopped"  # stopped | running | paused
+        self._train_best_genome = None
+        self._champ_backup: dict | None = None
+        self._champ_net_choice = 0
+        self._champ_roles_n = 0
+        self._champ_episode = 0
 
         self._build_ui()
         self._build_menus()
-        self._restore_settings()
         self._connect()
+        self._restore_settings()
+        self._load_champions()
         self._set_state(IDLE)
         QTimer.singleShot(150, self._refresh_idle_preview)
 
@@ -95,6 +106,8 @@ class MainWindow(QMainWindow):
         self.left_stack = QStackedWidget()
         self.panel = ControlPanel()
         self.left_stack.addWidget(self.panel)
+        self.champ_panel = ChampionPanel()
+        self.left_stack.addWidget(self.champ_panel)
         self.left_stack.setMinimumWidth(300)
         self.hsplit.addWidget(self.left_stack)
 
@@ -164,8 +177,10 @@ class MainWindow(QMainWindow):
         self.fitness = FitnessChart()
         self.diversity = DiversityChart()
         self.runs_tab = RunsTab()
+        self.network = NetworkView()
         self.tabs.addTab(self.fitness, "Fitness")
         self.tabs.addTab(self.diversity, "Diversity")
+        self.tabs.addTab(self.network, "Network")
         self.tabs.addTab(self.runs_tab, "Runs")
         self.tabs.setMinimumHeight(180)
         self.vsplit.addWidget(self.tabs)
@@ -295,6 +310,14 @@ class MainWindow(QMainWindow):
         self.runs_tab.can_load_config = lambda: self.state in (IDLE,)
         self.tabs.currentChanged.connect(lambda i: self.settings.setValue("tab", i))
         self.mode_group.idClicked.connect(self._on_mode)
+        cp = self.champ_panel
+        cp.selection_changed.connect(self._on_champ_selection)
+        cp.new_terrain_changed.connect(lambda _: self._restart_champion())
+        cp.weather_changed.connect(lambda w: self.champ_worker and self.champ_worker.set_weather(w))
+        cp.apply_now.connect(lambda: self.champ_worker and self.champ_worker.apply_now())
+        cp.counters_reset.connect(self._update_champion_stats)
+        cp.request_add_best.connect(self._add_best_champion)
+        self.network.combo.currentIndexChanged.connect(self._on_net_choice)
         self._idle_timer = QTimer(self)
         self._idle_timer.setSingleShot(True)
         self._idle_timer.timeout.connect(self._refresh_idle_preview)
@@ -339,9 +362,14 @@ class MainWindow(QMainWindow):
         else:
             self.panel.set_mode(MODE_LOCKED)
             self.panel.set_reference(None)
-        self._update_banner()
+        if self.mode == "champion":
+            self._champion_transport()
+        else:
+            self._update_banner()
 
     def _update_banner(self) -> None:
+        if self.mode == "champion":
+            return
         s = self.state
         sim = self.sim
         if s == IDLE:
@@ -376,6 +404,10 @@ class MainWindow(QMainWindow):
             pass
 
     def on_start(self) -> None:
+        if self.mode == "champion":
+            if self.champ_state == "stopped":
+                self._restart_champion()
+            return
         if self.state != IDLE:
             return
         errs = self.panel.errors()
@@ -397,7 +429,7 @@ class MainWindow(QMainWindow):
         self.sim.gen = 0
         w = TrainWorker(cfg, self.speed)
         self.worker = w
-        w.frame.connect(self.sim.set_snapshot)
+        w.frame.connect(self._on_train_frame)
         w.generation_started.connect(self._on_gen_started)
         w.generation_done.connect(self._on_gen_done)
         w.change_applied.connect(self._on_change_applied)
@@ -413,6 +445,16 @@ class MainWindow(QMainWindow):
         w.start()
 
     def on_pause_toggle(self) -> None:
+        if self.mode == "champion":
+            w = self.champ_worker
+            if w is not None and self.champ_state == "running":
+                w.pause()
+                self.champ_state = "paused"
+            elif w is not None and self.champ_state == "paused":
+                w.resume()
+                self.champ_state = "running"
+            self._champion_transport()
+            return
         if self.state == RUNNING and self.worker:
             self.worker.pause()
             self._set_state(PAUSED)
@@ -424,6 +466,8 @@ class MainWindow(QMainWindow):
             self._set_state(RUNNING)
 
     def on_next(self) -> None:
+        if self.mode == "champion":
+            return
         if self.state != PAUSED or not self.worker:
             return
         if not self._apply_tweaks():
@@ -443,6 +487,12 @@ class MainWindow(QMainWindow):
         return True
 
     def on_stop(self) -> None:
+        if self.mode == "champion":
+            self._stop_champion_worker()
+            self.champ_state = "stopped"
+            self._champion_transport()
+            self.sim.set_banner("Stopped — press Start (Space)")
+            return
         if self.state == FINISHING and self.worker:
             self.worker.cancel_final()
             return
@@ -452,6 +502,8 @@ class MainWindow(QMainWindow):
             self.final_progress.setRange(0, 0)
 
     def on_reset(self) -> None:
+        if self.mode == "champion":
+            return
         if self.state == FINISHED:
             self._go_idle()
         elif self.state == PAUSED and self.worker:
@@ -487,6 +539,8 @@ class MainWindow(QMainWindow):
             self.worker.set_speed(self.speed)
         if self.replay_worker is not None:
             self.replay_worker.set_speed(self.speed)
+        if self.champ_worker is not None:
+            self.champ_worker.set_speed(self.speed)
         self._update_banner()
         self.sim.request_repaint()
 
@@ -522,6 +576,8 @@ class MainWindow(QMainWindow):
         self.sim.set_roles(roles)
         self.sim.gen = gen
         self.sim.max_gen = self.cur_cfg.max_generations
+        self._train_best_genome = best
+        self._show_train_network()
 
     def _on_gen_done(self, s: GenerationStats) -> None:
         self.stats.append(s)
@@ -628,6 +684,8 @@ class MainWindow(QMainWindow):
         return hof[gen] if 0 <= gen < len(hof) else None
 
     def on_replay(self) -> None:
+        if self.mode == "champion":
+            return
         if self.state not in (PAUSED, FINISHED, REPLAY):
             return
         gen = self.replay_spin.value()
@@ -652,9 +710,10 @@ class MainWindow(QMainWindow):
         self.sim.gen = gen
         self.sim.set_banner(None)
         self.replay_label.setText(f"REPLAY — best of generation {gen} — score {self.stats[gen].best:.1f}")
+        self.network.set_network(cfg.network.hidden, cfg.network.activation, genome, f"Replay: best of generation {gen}")
         w = ReplayWorker(cfg, genome, seed, self.speed)
         self.replay_worker = w
-        w.frame.connect(self.sim.set_snapshot)
+        w.frame.connect(self._on_replay_frame)
         w.finished_score.connect(self._on_replay_done)
         w.error.connect(self._on_worker_error)
         self._set_state(REPLAY)
@@ -687,13 +746,266 @@ class MainWindow(QMainWindow):
         if b.get("snap") is not None:
             self.sim.snap = b["snap"]
         self.sim.request_repaint()
+        self._show_train_network()
         self._set_state(self._prev_state)
 
     # ================================================================ misc UI actions
+    def _load_champions(self) -> None:
+        champs, warns = load_champions(champions_dir())
+        raw = self.settings.value("champions_checked")
+        checked = None
+        if raw:
+            try:
+                checked = set(json.loads(raw))
+            except Exception:
+                checked = None
+        self.champ_panel.set_champions(champs, checked)
+        try:
+            w = json.loads(self.settings.value("champion_weather", "{}"))
+            if w:
+                self.champ_panel.set_weather(w)
+        except Exception:
+            pass
+        self.champ_panel.new_terrain.setChecked(str(self.settings.value("champ_new_terrain", "true")).lower() == "true")
+        self.champ_panel.crowd_check.setChecked(str(self.settings.value("champ_crowd", "true")).lower() == "true")
+        try:
+            self.champ_panel.crowd_spin.setValue(int(self.settings.value("champ_crowd_n", 49)))
+        except Exception:
+            pass
+        if warns:
+            self.status("; ".join(warns))
+        if not champs:
+            self.status("No champion files found in champions/ — train one and use Runs → Save champion…")
+
+    # ================================================================ champion mode
     def _on_mode(self, i: int) -> None:
-        if i == 1:
-            QMessageBox.information(self, "Champion mode", "Champion mode is not available yet.")
-            self.btn_train.setChecked(True)
+        if i == 1 and self.mode == "train":
+            if self.state not in (IDLE, PAUSED, FINISHED):
+                self.btn_train.setChecked(True)
+                return
+            self._enter_champion_mode()
+        elif i == 0 and self.mode == "champion":
+            self._leave_champion_mode()
+
+    def _enter_champion_mode(self) -> None:
+        self._idle_timer.stop()
+        self._champ_backup = dict(snap=self.sim.snap, terrain=self.sim.terrain, roles=self.sim.roles.copy(),
+                                  gen=self.sim.gen, fade=self.sim.fade_enabled)
+        self.mode = "champion"
+        self.left_stack.setCurrentIndex(1)
+        if self.speed == TURBO:
+            self.speed_buttons[2].click()
+        self.sim.fade_enabled = False
+        self.sim.clear()
+        self.sim.info_text = ""
+        self.sim.set_banner(None)
+        self.stats_bar.reset()
+        self.champ_panel.set_episode(0)
+        self.settings.setValue("mode", "champion")
+        self._restart_champion()
+
+    def _leave_champion_mode(self) -> None:
+        self._stop_champion_worker()
+        self.champ_state = "stopped"
+        self.mode = "train"
+        self.left_stack.setCurrentIndex(0)
+        b = self._champ_backup or {}
+        self.sim.info_text = None
+        self.sim.clear()
+        self.sim.fade_enabled = b.get("fade", True)
+        if b.get("terrain") is not None:
+            self.sim.terrain = b["terrain"]
+        self.sim.set_roles(b.get("roles", np.zeros(0, dtype=np.int64)))
+        self.sim.gen = b.get("gen", 0)
+        if b.get("snap") is not None:
+            self.sim.snap = b["snap"]
+        self.sim.speed_text = [x[0] for x in SPEEDS if x[1] == self.speed][0]
+        self.sim.request_repaint()
+        if self.stats:
+            self.stats_bar.show_stats(self.stats[-1], self.last_val)
+        else:
+            self.stats_bar.reset()
+        self.network.combo.hide()
+        self._show_train_network()
+        self._set_state(self.state)
+        if self.state == IDLE:
+            self._idle_key = None
+            self._refresh_idle_preview()
+        self.settings.setValue("mode", "train")
+
+    def _stop_champion_worker(self) -> None:
+        w = self.champ_worker
+        if w is not None:
+            w.stop()
+            w.wait(5000)
+            w.deleteLater()
+            self.champ_worker = None
+
+    def _on_champ_selection(self) -> None:
+        self._refresh_network_choices()
+        if self.mode == "champion":
+            self._restart_champion()
+
+    def _restart_champion(self) -> None:
+        if self.mode != "champion":
+            return
+        self._stop_champion_worker()
+        champs = self.champ_panel.checked_champions()
+        self.champ_state = "stopped"
+        if not champs:
+            self.sim.clear()
+            self.sim.set_banner("Tick at least one champion in the list", sub="Add champion files with “Add from file…”")
+            self._champion_transport()
+            self.stats_bar.reset()
+            return
+        self.sim.set_banner(None)
+        self.sim.clear()
+        self.champ_panel.results.clear()
+        self.champ_panel._refresh_results()
+        crowd = self.champ_panel.crowd_count()
+        k = len(champs)
+        roles = np.full(k + crowd, ROLE_CROWD, dtype=np.int64)
+        roles[:k] = [ROLE_CHAMP0 + i for i in range(k)]
+        self.sim.champ_colors = list(theme.SERIES_COLORS)
+        self.sim.set_roles(roles)
+        self.sim.set_filter(SHOW_ALL)
+        self.show_group.button(0).setChecked(True)
+        w = ChampionWorker(champs, self.champ_panel.weather(), self.champ_panel.new_terrain.isChecked(), crowd, self.speed)
+        self.champ_worker = w
+        self.champ_state = "running"
+        w.frame.connect(self._on_champion_frame)
+        w.episode_started.connect(self._on_episode_started)
+        w.episode_result.connect(self._on_episode_result)
+        w.error.connect(self._on_worker_error)
+        w.speed_report.connect(self._on_speed_report)
+        self._refresh_network_choices()
+        self._champion_transport()
+        self._update_champion_stats()
+        w.start()
+        self.status(f"Champion mode — {k} champion(s), {crowd} crowd rockets")
+
+    def _champion_transport(self) -> None:
+        st = self.champ_state
+        self.btn_start.setEnabled(st == "stopped" and bool(self.champ_panel.checked_indices()))
+        self.btn_pause.setEnabled(st in ("running", "paused"))
+        self.btn_pause.setText("▶ Resume" if st == "paused" else "⏸ Pause")
+        self.btn_next.setEnabled(False)
+        self.btn_stop.setEnabled(st in ("running", "paused"))
+        self.btn_stop.setText("⏹ Stop")
+        self.btn_reset.setEnabled(False)
+        self.btn_replay.setEnabled(False)
+        self.replay_spin.setEnabled(False)
+        self.replay_val.setEnabled(False)
+        self.final_progress.hide()
+        self.replay_banner.hide()
+        self.btn_champion.setEnabled(True)
+        self.speed_buttons[3].setEnabled(False)
+        for b in self.speed_buttons[:3]:
+            b.setEnabled(True)
+        self.act_start.setEnabled(st == "stopped")
+        self.act_pause.setEnabled(st in ("running", "paused"))
+        self.act_next.setEnabled(False)
+        self.act_stop.setEnabled(st in ("running", "paused"))
+        self.act_reset.setEnabled(False)
+        self.act_replay.setEnabled(False)
+        self.act_exit_replay.setEnabled(False)
+
+    def _on_champion_frame(self, snap: Snapshot) -> None:
+        self.sim.set_snapshot(snap)
+        st = snap.state
+        self.sim.info_text = (f"Episode #{self._champ_episode}  Step {snap.step}/1000  Flying {int((st == -1).sum())}  "
+                              f"Landed {int((st == LANDED).sum())}  "
+                              f"Crashed {int(((st == CRASHED) | (st == OUT_OF_BOUNDS)).sum())}")
+        self._update_network_from_snapshot(snap)
+
+    def _on_episode_started(self, n: int, weather_changed: bool) -> None:
+        self._champ_episode = n
+        self.champ_panel.set_episode(n)
+        self.champ_panel.mark_weather_applied(weather_changed)
+        self._update_champion_stats()
+
+    def _on_episode_result(self, res) -> None:
+        self.champ_panel.add_results(res)
+        self._update_champion_stats()
+
+    def _update_champion_stats(self) -> None:
+        if self.mode != "champion":
+            return
+        rows = self.champ_panel.result_rows()
+        cells: list[tuple[str, str, str | None]] = [("EPISODE", f"#{self._champ_episode}", None)]
+        for name, color, n, landed, mean in rows[:3]:
+            short = name if len(name) <= 14 else name[:13] + "…"
+            cells.append((f"{short} — LANDED", f"{landed}/{n}", color))
+            cells.append((f"{short} — MEAN", "–" if n == 0 else f"{mean:.1f}", theme.OK if n and mean >= 200 else None))
+        self.stats_bar.show_champion_summary(cells)
+
+    def _add_best_champion(self) -> None:
+        if self.session is None:
+            QMessageBox.information(self, "Champion", "Start a training run first (pause it or let it finish).")
+            return
+        c = self.session.best_champion()
+        if c is None:
+            QMessageBox.information(self, "Champion", "The current run has no validated individual yet.")
+            return
+        self.champ_panel.add_champion(c)
+
+    # ---- network view
+    def _refresh_network_choices(self) -> None:
+        combo = self.network.combo
+        combo.blockSignals(True)
+        combo.clear()
+        if self.mode == "champion":
+            champs = self.champ_panel.checked_champions()
+            for c in champs:
+                combo.addItem(c.name)
+            combo.setVisible(combo.count() > 1)
+            combo.setCurrentIndex(min(self._champ_net_choice, max(0, combo.count() - 1)))
+            if champs:
+                c = champs[max(0, combo.currentIndex())]
+                self.network.set_network(c.hidden, c.activation, c.genome, c.name)
+            else:
+                self.network.set_network((16,), "tanh", None)
+        combo.blockSignals(False)
+
+    def _on_net_choice(self, i: int) -> None:
+        if self.mode == "champion" and i >= 0:
+            self._champ_net_choice = i
+            champs = self.champ_panel.checked_champions()
+            if i < len(champs):
+                c = champs[i]
+                self.network.set_network(c.hidden, c.activation, c.genome, c.name)
+
+    def _network_visible(self) -> bool:
+        return self.tabs.currentWidget() is self.network
+
+    def _update_network_from_snapshot(self, snap: Snapshot) -> None:
+        if not self._network_visible():
+            return
+        if self.mode == "champion":
+            i = max(0, self.network.combo.currentIndex())
+            if i < len(snap.obs):
+                self.network.update_obs(snap.obs[i], True)
+        elif self.network.genome is not None:
+            self.network.update_obs(snap.obs[0], self.speed != TURBO)
+
+    def _show_train_network(self) -> None:
+        cfg = self.run_cfg if self.state != IDLE else self.panel.config()
+        g = self._train_best_genome
+        if g is not None:
+            self.network.set_network(cfg.network.hidden, cfg.network.activation, g, "Best individual of the previous generation")
+        else:
+            self.network.set_network(cfg.network.hidden, cfg.network.activation, None,
+                                     "No best individual yet (generation 0)")
+
+    def _on_train_frame(self, snap: Snapshot) -> None:
+        self.sim.set_snapshot(snap)
+        if self._network_visible() and self._train_best_genome is not None and len(snap.obs):
+            self.network.update_obs(snap.obs[0], self.speed != TURBO)
+
+    def _on_replay_frame(self, snap: Snapshot) -> None:
+        self.sim.set_snapshot(snap)
+        if self._network_visible():
+            self.network.update_obs(snap.obs[0], True)
 
     def load_preset(self, path: str) -> None:
         try:
@@ -778,6 +1090,12 @@ class MainWindow(QMainWindow):
         s.setValue("hsplit", self.hsplit.saveState())
         s.setValue("vsplit", self.vsplit.saveState())
         s.setValue("collapsed", json.dumps(self.panel.collapsed_state()))
+        cp = self.champ_panel
+        s.setValue("champions_checked", json.dumps([str(c.path) for c in cp.checked_champions() if c.path]))
+        s.setValue("champion_weather", json.dumps(cp.weather()))
+        s.setValue("champ_new_terrain", cp.new_terrain.isChecked())
+        s.setValue("champ_crowd", cp.crowd_check.isChecked())
+        s.setValue("champ_crowd_n", cp.crowd_spin.value())
         s.setValue("config", self.panel.config().to_json() if self.state in (IDLE,) else self.run_cfg.to_json())
 
     def _wait_worker(self, timeout_ms: int = 120_000) -> None:
@@ -818,6 +1136,7 @@ class MainWindow(QMainWindow):
         elif self.state == FINISHING and self.worker is not None:
             self._wait_worker()
         self._stop_replay_worker()
+        self._stop_champion_worker()
         if self._idle_problem is not None:
             self._idle_problem.close()
         self._save_settings()

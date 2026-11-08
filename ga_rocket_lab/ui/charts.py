@@ -44,7 +44,7 @@ class FitnessChart(QWidget):
         lay.addWidget(self.plot)
         _style_plot(self.plot, "Generation", "Fitness")
         pi = self.plot.getPlotItem()
-        self.legend = pi.addLegend(offset=(10, 5), labelTextColor=theme.TEXT)
+        self.legend = pi.addLegend(offset=(10, 5), labelTextColor=theme.TEXT, colCount=2)
         self.c_worst = pi.plot(name="worst", pen=_pen(theme.MUTED, 1))
         self.c_mean = pi.plot(name="mean", pen=_pen(theme.ELITE, 2))
         self.c_best = pi.plot(name="best", pen=_pen(theme.ACCENT, 2))
