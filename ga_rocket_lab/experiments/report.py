@@ -15,10 +15,20 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from ..ga.history import read_stats_csv  # noqa: E402
-from ..ui import theme  # noqa: E402  (colour constants only; no widgets are created)
 from .runner import load_results, slug  # noqa: E402
 from .stats import (PairResult, VariantSummary, best_so_far, convergence_curves, kruskal, pairwise_tests,  # noqa: E402
                     summarize_variant)
+
+class theme:  # noqa: N801  (figure colours kept local so reports never depend on the UI theme)
+    PANEL = "#1C1F24"
+    BG = "#14161A"
+    SURFACE = "#23272E"
+    BORDER = "#2F343C"
+    TEXT = "#E6E8EB"
+    MUTED = "#9AA3AD"
+    OK = "#3DDC84"
+    SERIES_COLORS = ["#FF8C1A", "#5AB0FF", "#3DDC84", "#C77DFF", "#FFD84D", "#FF5A9E"]
+
 
 PALETTE = theme.SERIES_COLORS + ["#4DD0E1", "#A1887F", "#AED581", "#7986CB", "#BA68C8", "#90A4AE"]
 
