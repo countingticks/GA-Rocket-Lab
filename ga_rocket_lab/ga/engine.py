@@ -65,6 +65,8 @@ class Engine:
         self.done = False
         self.stop_reason: str | None = None
         self._pending: Config | None = None
+        # called once the population of a generation is built: (gen, n_elite_now, pop)
+        self.on_population_ready: Callable[[int, int, np.ndarray], None] | None = None
         groups = problem.gene_groups()
         gid = np.arange(problem.n_genes)
         if groups:
@@ -148,6 +150,8 @@ class Engine:
             self._prepare_population()
         assert self.pop is not None
         cfg, g = self.cfg, self.gen
+        if self.on_population_ready is not None:
+            self.on_population_ready(g, self.n_elite_now, self.pop)
         res = self.problem.evaluate(self.pop, self.training_seeds(g), on_step, should_stop)
         if getattr(res, "aborted", False):
             return None

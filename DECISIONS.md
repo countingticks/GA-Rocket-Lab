@@ -23,3 +23,17 @@ Running log of decisions not covered by SPEC.md.
 - Snapshot building is requested through an optional `on_step.want()` hook (plus always on the last step), so Turbo/high speeds don't pay for snapshots that would not be drawn.
 - Long LunarLander trainings are launched from `presets/train/*.json` via the CLI (see README for the chosen champion settings).
 - CartPole preset: hidden=[8], target 475 on validation; seeds 0-4 all reach val 500 in <= 11 generations.
+
+## M2 (results)
+- Champion training (P=100, K=1, 400 generations, tournament k=3, uniform crossover 0.8, Gaussian p_m=0.05 sigma=0.2 constant, 5 elites, seed 1; `presets/train/champ_a.json`): final score **267.8** (100 fresh seeds), independent re-evaluation on 200 other seeds: mean 271.6 ± 66.1, 195/200 landed. Saved as `champions/ga_p100_k1_sigma0.2.json`. Training took ~8.5 min on this machine (16 cores, one process).
+- `presets/demo_fast.json` (P=60, 3 elites, sigma 0.15 exponential decay to 0.04): with Turbo ~0.4-0.5 s per generation; convergence is visible after ~60-100 generations but noisy (K=1 per-generation terrains); a 1x/4x demo should therefore use the pre-trained champion plus a short live training at 16x/Turbo. Fixed seed policy makes a population learn *one* terrain quickly (37/60 landed after 60 gens) but it does not generalise (final score < 0): that is RQ6.
+- Performance: P=50, K=1 early generations ~0.25 s, later (longer flights) ~0.5-1 s; well inside the "<= ~3 s per generation" target.
+
+## M3 / M4
+- Worker = QThread with a `checkpoint()` called after every simulation step (used both as `should_stop`): handles pause (blocks), speed pacing (1x = 50 steps/s), stop. Turbo = no pacing and no snapshots (`on_step.want()` returns False). Switching Turbo <-> 1x takes effect immediately mid-generation (snapshots are requested lazily), so no restart-at-next-generation is needed.
+- Pause is possible mid-generation in every speed; tweaks applied on Resume become effective at the next generation boundary (engine records `ConfigChange(gen = next generation)`).
+- "Next gen" resumes the paused worker, which pauses itself after the generation finishes; the UI follows the worker's `state_changed` signal.
+- Idle SimView shows generation 0 of the current panel config (same seed => same population/terrain as the real Start); rebuilt (debounced) when seed/pop/network/environment change.
+- Run rename only edits `name` in `summary.json` (the folder name keeps its original suffix).
+- Closing during a run: "Stop & save" waits for the final evaluation; "Discard" deletes the run folder.
+- UI tests run offscreen (`tests/test_ui.py`); `scripts/ui_harness.py` renders real screenshots on the Windows platform for visual checks.

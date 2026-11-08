@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "demo-fast",
+  "problem": {
+    "name": "lunar_lander",
+    "gravity": -10.0,
+    "enable_wind": false,
+    "wind_power": 15.0,
+    "turbulence_power": 1.5
+  },
+  "algorithm": "ga",
+  "seed": 42,
+  "population_size": 60,
+  "max_generations": 150,
+  "target_fitness": null,
+  "stagnation_generations": null,
+  "selection": {
+    "method": "tournament",
+    "k": 3,
+    "s": 1.7,
+    "tau": 0.3
+  },
+  "crossover": {
+    "method": "uniform",
+    "rate": 0.8,
+    "p_swap": 0.5,
+    "alpha": 0.5,
+    "eta": 15
+  },
+  "mutation": {
+    "method": "gaussian",
+    "rate": 0.06,
+    "sigma": 0.15,
+    "schedule": "exponential",
+    "sigma_min": 0.04,
+    "gamma": 0.985,
+    "clip": null
+  },
+  "elitism": 3,
+  "evaluation": {
+    "episodes_per_eval": 1,
+    "seed_policy": "per_generation",
+    "val_every": 5,
+    "val_episodes": 10,
+    "final_episodes": 100
+  },
+  "network": {
+    "hidden": [
+      16
+    ],
+    "activation": "tanh",
+    "init_scale": 0.5
+  }
+}
