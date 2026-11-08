@@ -1,5 +1,6 @@
 {
   "name": "rq3_crossover",
+  "question": "Does crossover help?",
   "base_config": "presets/default.json",
   "runs": 30,
   "budget_mode": "episodes",

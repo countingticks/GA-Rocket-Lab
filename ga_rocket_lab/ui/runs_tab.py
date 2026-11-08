@@ -1,4 +1,4 @@
-"""Runs tab: table of saved runs with curve overlay on the Fitness chart (SPEC 7)."""
+"""Runs page (UI_SPEC §7): table of saved runs + detail card + comparison chart."""
 
 from __future__ import annotations
 
@@ -8,78 +8,113 @@ import os
 import re
 import shutil
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHeaderView, QInputDialog, QMenu, QMessageBox,
-                               QTableView, QVBoxLayout, QWidget)
+from PySide6.QtCore import (QAbstractTableModel, QModelIndex, QRectF, QSortFilterProxyModel, Qt, Signal)
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QInputDialog, QLineEdit, QMessageBox,
+                               QStyledItemDelegate, QTableView, QVBoxLayout, QWidget)
 
 from ..champion import load_champion
 from ..config import Config
 from ..ga.history import ConfigChange, read_stats_csv
 from ..paths import champions_dir, runs_dir
 from . import theme
+from .charts import CompareChart, LegendRow
+from .score_card import fmt
+from .widgets import Card, button, label, make_menu
 
 log = logging.getLogger(__name__)
 
-COLUMNS = ["", "Name", "Date", "Algorithm", "Selection", "Crossover", "Mutation", "Pop", "Elites", "Gens", "Best ever",
-           "Final score", "Solved", "Time", "⚠", "Status"]
+COLUMNS = ["", "Run", "Started", "Setup", "Generations", "Final score", "Result"]
 MAX_OVERLAYS = 6
+SOLVED = 200.0
+SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 
 
 @dataclass
 class RunRow:
     name: str
     folder: Path | None
-    date: str = ""
-    algorithm: str = ""
-    selection: str = ""
-    crossover: str = ""
-    mutation: str = ""
-    pop: int = 0
-    elites: int = 0
+    stamp: str = ""  # sortable, e.g. 20260507-140102
+    started: str = ""
+    setup: str = ""
     gens: int = 0
     best_ever: float | None = None
     final_score: float | None = None
     solved: bool | None = None
     time_s: float = 0.0
     tweaked: bool = False
-    status: str = ""
+    status: str = ""  # running | finished | stopped | error | interrupted
     live: bool = False
     checked: bool = False
     color: str | None = None
     cfg: Config | None = field(default=None, repr=False)
 
+    # ---- display -------------------------------------------------------------------------------------
+    @property
+    def result(self) -> str:
+        if self.live:
+            text = "Training"
+        elif self.status == "interrupted":
+            text = "Interrupted"
+        elif self.status == "error":
+            text = "Error"
+        elif self.solved:
+            text = "Solved"
+        elif self.status == "stopped":
+            text = "Stopped"
+        else:
+            text = "Not solved"
+        return text + (" · changed" if self.tweaked and not self.live else "")
 
-def describe(cfg: Config) -> tuple[str, str, str, str]:
-    alg = {"ga": "GA", "hill_climbing": "Hill climbing", "random_search": "Random search"}[cfg.algorithm]
-    if cfg.algorithm != "ga":
-        sel = cx = "–"
-    else:
-        s = cfg.selection
-        sel = {"roulette": "roulette", "rank": f"rank s={s.s:g}", "tournament": f"tournament k={s.k}",
-               "truncation": f"truncation τ={s.tau:g}", "random": "random"}[s.method]
-        cx = cfg.crossover.method
+    @property
+    def result_color(self) -> str:
+        if self.live:
+            return theme.FLARE
+        if self.tweaked:
+            return theme.FLARE
+        if self.status == "error":
+            return theme.BAD
+        if self.solved and self.status not in ("interrupted",):
+            return theme.GOOD
+        return theme.INK_3
+
+
+def describe(cfg: Config) -> str:
+    """`Tournament · uniform · σ 0.20` — plain-language setup."""
     m = cfg.mutation
-    mut = {"gaussian": f"gauss p={m.rate:g} σ={m.sigma:g}", "uniform_reset": f"reset p={m.rate:g}", "none": "none"}[m.method]
-    return alg, sel, cx, mut
+    mut = {"gaussian": f"σ {m.sigma:g}", "uniform_reset": f"reset {m.rate:g}", "none": "no mutation"}[m.method]
+    if cfg.algorithm == "hill_climbing":
+        return f"Hill climbing · {mut}"
+    if cfg.algorithm == "random_search":
+        return "Random search"
+    return f"{cfg.selection.method.capitalize()} · {cfg.crossover.method} · {mut}"
 
 
-def row_from_folder(folder: Path) -> RunRow | None:
+def row_from_folder(folder: Path, live_folders: set[Path] | None = None) -> RunRow | None:
     try:
         cfg = Config.load(folder / "config.json")
         summ = json.loads((folder / "summary.json").read_text(encoding="utf-8")) if (folder / "summary.json").exists() else {}
     except Exception as exc:
         log.warning("skipping run %s: %s", folder, exc)
         return None
-    alg, sel, cx, mut = describe(cfg)
     stamp = folder.name.split("_", 1)[0]
-    date = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}" if re.match(r"\d{8}-\d{6}", stamp) else ""
-    return RunRow(summ.get("name", folder.name), folder, date, alg, sel, cx, mut, cfg.population_size, cfg.elitism,
-                  summ.get("generations", 0), summ.get("best_ever"), summ.get("final_score"), summ.get("solved"),
-                  summ.get("time_s", 0.0), bool(summ.get("tweaked")), summ.get("status", "?"), cfg=cfg)
+    started = ""
+    if re.match(r"\d{8}-\d{6}", stamp):
+        try:
+            d = datetime.strptime(stamp[:15], "%Y%m%d-%H%M%S")
+            started = f"{d.strftime('%b')} {d.day}, {d.strftime('%H:%M')}"
+        except ValueError:
+            pass
+    status = summ.get("status", "running" if not summ else "?")
+    if status == "running" and folder not in (live_folders or set()):
+        status = "interrupted"  # the process that wrote it died before finishing
+    return RunRow(summ.get("name", folder.name), folder, stamp, started, describe(cfg), summ.get("generations", 0),
+                  summ.get("best_ever"), summ.get("final_score"), summ.get("solved"), summ.get("time_s", 0.0),
+                  bool(summ.get("tweaked")), status, cfg=cfg)
 
 
 class RunsModel(QAbstractTableModel):
@@ -94,101 +129,223 @@ class RunsModel(QAbstractTableModel):
         return len(COLUMNS)
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):  # noqa: N802
-        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            return COLUMNS[section]
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
+                return COLUMNS[section]
+            if role == Qt.ItemDataRole.TextAlignmentRole:
+                return int((Qt.AlignmentFlag.AlignRight if section in (4, 5) else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
         return None
 
     def flags(self, index):
-        f = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-        if index.column() == 0:
-            f |= Qt.ItemFlag.ItemIsUserCheckable
-        return f
+        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         r = self.rows[index.row()]
         c = index.column()
-        if role == Qt.ItemDataRole.CheckStateRole and c == 0:
-            return Qt.CheckState.Checked if r.checked else Qt.CheckState.Unchecked
+        if role == Qt.ItemDataRole.ToolTipRole and c in (1, 3, 6):
+            return [None, r.name, None, r.setup, None, None, r.result][c]
         if role == Qt.ItemDataRole.ForegroundRole:
-            if c == 0 and r.checked and r.color:
-                return QColor(r.color)
-            if c == 12 and r.solved is not None:
-                return QColor(theme.OK if r.solved else theme.BAD)
-            if c in (10, 11):
-                v = r.best_ever if c == 10 else r.final_score
-                if v is not None and v >= 200:
-                    return QColor(theme.OK)
-            if c == 14 and r.tweaked:
-                return QColor(theme.WARN)
-            return None
-        if role == Qt.ItemDataRole.TextAlignmentRole and c in (7, 8, 9, 10, 11, 13):
-            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if c == 1:
+                return QColor(theme.INK)
+            if c == 5:
+                return QColor(theme.GOOD if (r.final_score is not None and r.final_score >= SOLVED) else theme.INK_2)
+            if c == 6:
+                return QColor(r.result_color)
+            return QColor(theme.INK_2)
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return int((Qt.AlignmentFlag.AlignRight if c in (4, 5) else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
+        if role == Qt.ItemDataRole.FontRole and c in (4, 5):
+            return theme.mono(13)
+        if role == SORT_ROLE:
+            return [r.checked, r.name.lower(), r.stamp, r.setup, r.gens, -1e9 if r.final_score is None else r.final_score,
+                    r.result][c]
         if role != Qt.ItemDataRole.DisplayRole:
             return None
-        if c == 0:
-            return "●" if r.live else ""
-        if c == 1:
-            return r.name
-        if c == 10:
-            return "–" if r.best_ever is None else f"{r.best_ever:.1f}"
-        if c == 11:
-            return "–" if r.final_score is None else f"{r.final_score:.1f}"
-        if c == 12:
-            return "–" if r.solved is None else ("✓" if r.solved else "✗")
-        if c == 13:
-            m, s = divmod(int(r.time_s), 60)
-            return f"{m:02d}:{s:02d}"
-        if c == 14:
-            return "⚠ tweaked" if r.tweaked else ""
-        return [None, None, r.date, r.algorithm, r.selection, r.crossover, r.mutation, r.pop, r.elites, r.gens, None,
-                None, None, None, None, ("● live" if r.live else r.status)][c]
+        return [None, r.name, r.started or "now", r.setup, str(r.gens) if r.gens else "—", fmt(r.final_score), r.result][c]
 
-    def setData(self, index, value, role=Qt.ItemDataRole.EditRole):  # noqa: N802
-        if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
-            self.parent().set_checked(index.row(), value == Qt.CheckState.Checked.value or value == Qt.CheckState.Checked)
+
+class _Delegate(QStyledItemDelegate):
+    def __init__(self, page: "RunsPage") -> None:
+        super().__init__(page.table)
+        self.page = page
+
+    def paint(self, painter, option, index) -> None:
+        from PySide6.QtWidgets import QStyle
+
+        if option.state & (QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver):
+            # row highlight with rounded ends: draw one wide rounded rect per cell, clipped to the cell
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            r = QRectF(option.rect)
+            last = index.column() == len(COLUMNS) - 1
+            painter.setClipRect(r)
+            wide = r.adjusted(0 if index.column() == 0 else -20, 3, 20 if not last else 0, -3)
+            if index.column() == 0:
+                wide.setRight(r.right() + 20)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(theme.qc(theme.HOVER))
+            painter.drawRoundedRect(wide, 10, 10)
+            painter.restore()
+        super().paint(painter, option, index)
+        if index.column() != 0:
+            return
+        src = self.page.proxy.mapToSource(index)
+        r = self.page.model.rows[src.row()]
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        box = QRectF(option.rect.center().x() - 8, option.rect.center().y() - 8, 16, 16)
+        fill = theme.qc(r.color or theme.INK_2) if r.checked else theme.qc(theme.FIELD)
+        painter.setPen(QPen(fill if r.checked else theme.qc(theme.LINE_2), 1))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
+        if r.checked:
+            painter.setPen(QPen(theme.qc(theme.BG), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            c = box.center()
+            from PySide6.QtCore import QPointF
+            from PySide6.QtGui import QPolygonF
+            painter.drawPolyline(QPolygonF([QPointF(c.x() - 3.2, c.y() + 0.2), QPointF(c.x() - 0.8, c.y() + 2.6),
+                                            QPointF(c.x() + 3.4, c.y() - 2.4)]))
+        painter.restore()
+
+    def editorEvent(self, event, model, option, index) -> bool:  # noqa: N802
+        if index.column() == 0 and event.type() == event.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            src = self.page.proxy.mapToSource(index)
+            self.page.set_checked(src.row(), not self.page.model.rows[src.row()].checked)
             return True
-        return False
+        return super().editorEvent(event, model, option, index)
 
 
-class RunsTab(QWidget):
-    overlays_changed = Signal(object)  # list[(name, colour, best_ever_array)]
+class RunsPage(QWidget):
     load_config_requested = Signal(object)
     changes_requested = Signal(object)
+    message = Signal(str, bool)
 
     def __init__(self) -> None:
         super().__init__()
         self.model = RunsModel()
         self.model.setParent(self)
+        self.proxy = QSortFilterProxyModel(self)
+        self.proxy.setSourceModel(self.model)
+        self.proxy.setSortRole(SORT_ROLE)
+        self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.proxy.setFilterKeyColumn(-1)
+        self.can_load_config = lambda: True
+        self._stats_cache: dict[str, np.ndarray] = {}
+
+        root = QHBoxLayout(self)
+        root.setContentsMargins(20, 0, 20, 20)
+        root.setSpacing(16)
+
+        # ---- table card
+        self.card = Card()
+        cl = QVBoxLayout(self.card)
+        cl.setContentsMargins(12, 12, 12, 8)
+        cl.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(14, 8, 14, 12)
+        head.addWidget(label("Runs", "title"))
+        head.addSpacing(12)
+        head.addWidget(label("Tick up to six to compare", "sub"))
+        head.addStretch()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search runs")
+        self.search.setProperty("search", "true")
+        self.search.setFixedSize(260, 36)
+        self.search.textChanged.connect(self.proxy.setFilterFixedString)
+        head.addWidget(self.search)
+        cl.addLayout(head)
         self.table = QTableView()
-        self.table.setModel(self.model)
+        self.table.setModel(self.proxy)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.setSortingEnabled(True)
         self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setDefaultSectionSize(48)
+        hh = self.table.horizontalHeader()
+        hh.setFixedHeight(40)
+        hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        hh.setStretchLastSection(True)
+        hh.setSortIndicatorShown(False)
+        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._menu)
         self.table.doubleClicked.connect(self._double)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(self.table)
-        for i, w in enumerate([28, 230, 120, 110, 120, 90, 150, 40, 50, 50, 80, 80, 55, 55, 85, 80]):
+        self.table.setItemDelegate(_Delegate(self))
+        for i, w in enumerate([44, 260, 120, 250, 110, 110, 130]):
             self.table.setColumnWidth(i, w)
-        self.can_load_config = lambda: True
-        self._stats_cache: dict[str, np.ndarray] = {}
+        self.table.sortByColumn(2, Qt.SortOrder.DescendingOrder)
+        cl.addWidget(self.table, 1)
+        self.empty = label("No runs yet. Train something and it shows up here.", "empty")
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        cl.addWidget(self.empty)
+        root.addWidget(self.card, 1)
+
+        # ---- side column
+        side = QVBoxLayout()
+        side.setSpacing(16)
+        self.detail = Card()
+        dl = QVBoxLayout(self.detail)
+        dl.setContentsMargins(24, 24, 24, 22)
+        dl.setSpacing(0)
+        self.d_name = label("", "sub")
+        self.d_score = label("—", "mono")
+        self.d_score.setFont(theme.mono(52, 500, 96))
+        self.d_sub = label("Select a run to see its result.", "sub")
+        self.d_sub.setTextFormat(Qt.TextFormat.RichText)
+        dl.addWidget(self.d_name)
+        dl.addWidget(self.d_score)
+        dl.addSpacing(4)
+        dl.addWidget(self.d_sub)
+        dl.addSpacing(20)
+        brow = QHBoxLayout()
+        brow.setSpacing(8)
+        self.btn_use = button("Use these settings", small=True)
+        self.btn_champ = button("Save as champion", small=True)
+        self.btn_delete = button("Delete", "danger", small=True)
+        brow.addWidget(self.btn_use)
+        brow.addWidget(self.btn_champ)
+        brow.addStretch()
+        brow.addWidget(self.btn_delete)
+        dl.addLayout(brow)
+        side.addWidget(self.detail)
+        self.chart_card = Card()
+        cc = QVBoxLayout(self.chart_card)
+        cc.setContentsMargins(8, 18, 8, 12)
+        cc.setSpacing(0)
+        cc.addWidget(label("Best score over time", "sub"))
+        cc.itemAt(0).widget().setContentsMargins(12, 0, 12, 0)
+        self.legend = LegendRow()
+        cc.addWidget(self.legend)
+        self.chart = CompareChart()
+        cc.addWidget(self.chart, 1)
+        side.addWidget(self.chart_card, 1)
+        self.side = QWidget()
+        self.side.setLayout(side)
+        side.setContentsMargins(0, 0, 0, 0)
+        self.side.setFixedWidth(400)
+        root.addWidget(self.side)
+
+        self.btn_use.clicked.connect(self._use_settings)
+        self.btn_champ.clicked.connect(lambda: self._with_selected(self._save_champion))
+        self.btn_delete.clicked.connect(lambda: self._with_selected(self._delete))
+        self.table.selectionModel().selectionChanged.connect(lambda *_: self._update_detail())
         self.reload()
 
     # ---- data ---------------------------------------------------------------------------------------
     def reload(self) -> None:
         live = [r for r in self.model.rows if r.live]
+        live_folders = {r.folder for r in live if r.folder is not None}
         checked = {str(r.folder) for r in self.model.rows if r.checked}
+        sel = self._selected_folder()
         rows = []
         root = runs_dir()
         if root.exists():
             for f in sorted(root.iterdir(), reverse=True):
                 if f.is_dir() and (f / "config.json").exists():
-                    r = row_from_folder(f)
+                    r = row_from_folder(f, live_folders)
                     if r is not None:
                         r.checked = str(f) in checked
                         rows.append(r)
@@ -196,16 +353,21 @@ class RunsTab(QWidget):
         self.model.rows = live + [r for r in rows if not any(r.folder == l.folder for l in live)]
         self._assign_colors()
         self.model.endResetModel()
+        self.empty.setVisible(not self.model.rows)
+        self.table.setVisible(bool(self.model.rows))
+        self._reselect(sel)
         self._emit_overlays()
+        self._update_detail()
 
     def set_live(self, name: str, cfg: Config, folder: str | None) -> None:
         self.model.beginResetModel()
         self.model.rows = [r for r in self.model.rows if not r.live]
-        alg, sel, cx, mut = describe(cfg)
-        row = RunRow(name, Path(folder) if folder else None, "now", alg, sel, cx, mut, cfg.population_size, cfg.elitism,
-                     0, None, None, None, 0.0, False, "live", live=True, cfg=cfg)
+        row = RunRow(name, Path(folder) if folder else None, "99999999-999999", "now", describe(cfg), 0, None, None, None,
+                     0.0, False, "running", live=True, cfg=cfg)
         self.model.rows.insert(0, row)
         self.model.endResetModel()
+        self.empty.hide()
+        self.table.show()
 
     def update_live(self, gens: int, best_ever: float, time_s: float, tweaked: bool) -> None:
         for i, r in enumerate(self.model.rows):
@@ -219,11 +381,88 @@ class RunsTab(QWidget):
         self.model.rows = [r for r in self.model.rows if not r.live]
         self.model.endResetModel()
 
+    def set_checked_enabled(self, _on: bool) -> None:
+        pass
+
+    # ---- selection ---------------------------------------------------------------------------------
+    def _selected_row(self) -> RunRow | None:
+        idx = self.table.currentIndex()
+        if not idx.isValid() or not self.table.selectionModel().isSelected(idx):
+            sel = self.table.selectionModel().selectedRows()
+            if not sel:
+                return None
+            idx = sel[0]
+        return self.model.rows[self.proxy.mapToSource(idx).row()]
+
+    def _selected_folder(self) -> Path | None:
+        r = self._selected_row()
+        return r.folder if r is not None else None
+
+    def _reselect(self, folder: Path | None) -> None:
+        if folder is None:
+            return
+        for i, r in enumerate(self.model.rows):
+            if r.folder == folder:
+                pi = self.proxy.mapFromSource(self.model.index(i, 0))
+                if pi.isValid():
+                    self.table.selectRow(pi.row())
+                return
+
+    def select_first(self) -> None:
+        if self.proxy.rowCount():
+            self.table.selectRow(0)
+
+    def _with_selected(self, fn) -> None:
+        r = self._selected_row()
+        if r is not None and r.folder is not None:
+            fn(r)
+
+    def _gen_solved(self, r: RunRow) -> int | None:
+        if r.folder is None or not (r.folder / "stats.csv").exists():
+            return None
+        try:
+            for s in read_stats_csv(r.folder / "stats.csv"):
+                if s.val_score == s.val_score and s.val_score >= SOLVED:
+                    return s.gen
+        except Exception:
+            return None
+        return None
+
+    def _update_detail(self) -> None:
+        r = self._selected_row()
+        has = r is not None and r.folder is not None
+        for b in (self.btn_use, self.btn_champ, self.btn_delete):
+            b.setEnabled(has and not (r and r.live))
+        if r is None:
+            self.d_name.setText("")
+            self.d_score.setText("—")
+            self.d_sub.setText("Select a run to see its result.")
+            return
+        self.d_name.setText(r.name)
+        self.d_name.setToolTip(r.name)
+        score = r.final_score if r.final_score is not None else r.best_ever
+        self.d_score.setText(fmt(score))
+        theme.set_variant(self.d_score, "tone", "good" if r.solved else "")
+        m, s = divmod(int(r.time_s), 60)
+        dur = f"{m} min {s:02d} s" if m else f"{s} s"
+        if r.live:
+            self.d_sub.setText(f'<span style="color:{theme.FLARE}">Training</span> · {r.gens} generations')
+        elif r.solved:
+            g = self._gen_solved(r)
+            at = f" at generation {g}" if g is not None else ""
+            self.d_sub.setText(f'<span style="color:{theme.GOOD}">Solved</span>{at} · {dur}')
+        else:
+            self.d_sub.setText(f"{r.result.split(' · ')[0]} · {r.gens} generations · {dur}")
+        ok = self.can_load_config() and not r.live
+        self.btn_use.setEnabled(has and ok)
+        self.btn_use.setToolTip("" if ok else "Finish or reset the current run first")
+        self.btn_champ.setEnabled(has and r.folder is not None and (r.folder / "best.json").exists())
+
     # ---- overlays -----------------------------------------------------------------------------------
     def set_checked(self, row: int, on: bool) -> None:
         r = self.model.rows[row]
         if on and sum(x.checked for x in self.model.rows) >= MAX_OVERLAYS:
-            QMessageBox.information(self, "Runs", f"At most {MAX_OVERLAYS} runs can be overlaid.")
+            self.message.emit(f"At most {MAX_OVERLAYS} runs can be compared.", False)
             return
         r.checked = on
         self._assign_colors()
@@ -231,15 +470,16 @@ class RunsTab(QWidget):
         self._emit_overlays()
 
     def _double(self, index: QModelIndex) -> None:
-        r = self.model.rows[index.row()]
+        src = self.proxy.mapToSource(index)
+        r = self.model.rows[src.row()]
         if r.folder is not None:
-            self.set_checked(index.row(), not r.checked)
+            self.set_checked(src.row(), not r.checked)
 
     def _assign_colors(self) -> None:
         k = 0
         for r in self.model.rows:
             if r.checked:
-                r.color = theme.SERIES_COLORS[k % len(theme.SERIES_COLORS)]
+                r.color = theme.SERIES[k % len(theme.SERIES)]
                 k += 1
             else:
                 r.color = None
@@ -260,21 +500,23 @@ class RunsTab(QWidget):
                 y = self._best_ever(r)
                 if y is not None:
                     items.append((r.name, r.color, y))
-        self.overlays_changed.emit(items)
+        self.chart.set_curves(items)
+        self.legend.set_items([(n, c, False) for n, c, _ in items])
 
-    # ---- context menu ---------------------------------------------------------------------------------
+    # ---- actions ------------------------------------------------------------------------------------
     def _menu(self, pos) -> None:
         idx = self.table.indexAt(pos)
         if not idx.isValid():
             return
-        r = self.model.rows[idx.row()]
+        self.table.selectRow(idx.row())
+        r = self.model.rows[self.proxy.mapToSource(idx).row()]
         if r.folder is None:
             return
-        m = QMenu(self)
+        m = make_menu(self)
         a_ren = m.addAction("Rename…")
-        a_load = m.addAction("Load config into panel")
+        a_load = m.addAction("Use these settings")
         a_load.setEnabled(bool(self.can_load_config()) and not r.live)
-        a_champ = m.addAction("Save champion…")
+        a_champ = m.addAction("Save as champion")
         a_champ.setEnabled((r.folder / "best.json").exists())
         a_chg = m.addAction("Show changes")
         a_chg.setEnabled(r.tweaked)
@@ -285,8 +527,8 @@ class RunsTab(QWidget):
         act = m.exec(self.table.viewport().mapToGlobal(pos))
         if act is a_ren:
             self._rename(r)
-        elif act is a_load and r.cfg is not None:
-            self.load_config_requested.emit(r.cfg)
+        elif act is a_load:
+            self._use_settings()
         elif act is a_champ:
             self._save_champion(r)
         elif act is a_chg:
@@ -294,9 +536,19 @@ class RunsTab(QWidget):
         elif act is a_open:
             os.startfile(str(r.folder))  # noqa: S606 - Windows-only convenience
         elif act is a_del:
-            if QMessageBox.question(self, "Delete run", f"Delete '{r.name}' and its folder?\nThis cannot be undone.") == QMessageBox.StandardButton.Yes:
-                shutil.rmtree(r.folder, ignore_errors=True)
-                self.reload()
+            self._delete(r)
+
+    def _use_settings(self) -> None:
+        r = self._selected_row()
+        if r is not None and r.cfg is not None and self.can_load_config():
+            self.load_config_requested.emit(r.cfg)
+
+    def _delete(self, r: RunRow) -> None:
+        if r.folder is None or r.live:
+            return
+        if QMessageBox.question(self, "Delete run", f"Delete '{r.name}' and its folder?\nThis cannot be undone.") == QMessageBox.StandardButton.Yes:
+            shutil.rmtree(r.folder, ignore_errors=True)
+            self.reload()
 
     def _rename(self, r: RunRow) -> None:
         name, ok = QInputDialog.getText(self, "Rename run", "New name:", text=r.name)
@@ -308,8 +560,10 @@ class RunsTab(QWidget):
             self.reload()
 
     def _save_champion(self, r: RunRow) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
         assert r.folder is not None
-        name, ok = QInputDialog.getText(self, "Save champion", "Champion name:", text=r.name)
+        name, ok = QInputDialog.getText(self, "Save as champion", "Champion name:", text=r.name)
         if not ok or not name.strip():
             return
         slug = re.sub(r"[^A-Za-z0-9._-]+", "_", name.strip())
@@ -321,7 +575,7 @@ class RunsTab(QWidget):
         champ.source["run"] = str(r.folder)
         champ.source["final_score"] = r.final_score
         champ.save(path)
-        QMessageBox.information(self, "Champion saved", f"Saved to {path}")
+        self.message.emit("Saved as champion", False)
 
     def _show_changes(self, r: RunRow) -> None:
         assert r.folder is not None
@@ -330,5 +584,5 @@ class RunsTab(QWidget):
         except Exception:
             ch = []
         self.changes_requested.emit(ch)
-        text = "\n".join(f"generation {c.gen}: {c.label()}" for c in ch) or "No changes."
+        text = "\n".join(f"Generation {c.gen}: {c.label()}" for c in ch) or "No changes."
         QMessageBox.information(self, f"Changes — {r.name}", text)

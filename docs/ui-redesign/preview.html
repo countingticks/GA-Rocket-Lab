@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GA Rocket Lab — UI redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* neutral greys, no hue — only lightness moves */
+  --bg:#171717;        /* window */
+  --surface:#212121;   /* cards: scene, drawer, popovers */
+  --surface-2:#2C2C2C; /* selected pill, hover on surface */
+  --field:#141414;     /* inputs, pill track (inset) */
+  --scene:#0F0F0F;     /* sim viewport */
+  --line:rgba(255,255,255,.07);
+  --line-2:rgba(255,255,255,.12);
+  --hover:rgba(255,255,255,.05);
+  /* ink */
+  --ink:#F5F5F5; --ink-2:#B4B4B4; --ink-3:#8E8E8E; --ink-4:#5E5E5E;
+  /* the one accent: engine flare — only the best individual & what changed */
+  --flare:#E58B4E; --flare-soft:rgba(229,139,78,.16);
+  /* meaning */
+  --good:#7DBE96; --bad:#D9776B;
+  /* world */
+  --ground:#262626; --ground-edge:#444444;
+  /* champions / compared runs only */
+  --c1:#E58B4E; --c2:#8FB3D9; --c3:#8CC7A6; --c4:#C2A8E0;
+  --sans:"Geist",system-ui,sans-serif; --mono:"Geist Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0B0B0B;color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* page chrome (not the app) */
+.switcher{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:10px 16px;background:#0B0B0B;border-bottom:1px solid var(--line)}
+.switcher span{color:var(--ink-3);margin-right:8px;font-size:12px}
+.switcher button{font:500 12px var(--sans);color:var(--ink-3);background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer}
+.switcher button[aria-pressed=true]{color:var(--ink);background:var(--surface-2);border-color:var(--line-2)}
+.stage{padding:16px;display:flex;justify-content:center}
+.scaler{transform-origin:top left}
+
+/* window */
+.win{position:relative;width:1600px;height:900px;background:var(--bg);display:grid;grid-template-rows:56px 1fr;border:1px solid var(--line-2);border-radius:12px;overflow:hidden}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 20px}
+.brand{font-weight:600;font-size:14px;letter-spacing:-.01em;display:flex;align-items:center;gap:16px}
+.brand .menu{font-weight:400;color:var(--ink-3);font-size:13px}
+.actions{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+
+/* pills */
+.pills{display:inline-flex;background:var(--field);border-radius:999px;padding:3px;gap:2px}
+.pills button{font:500 13px var(--sans);color:var(--ink-3);background:transparent;border:0;border-radius:999px;padding:0 14px;height:30px;cursor:default}
+.pills button.on{color:var(--ink);background:var(--surface-2)}
+.pills.sm button{height:26px;padding:0 11px;font-size:12px}
+.btn{font:500 13px var(--sans);height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--line-2);background:transparent;color:var(--ink);cursor:default;white-space:nowrap}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#171717;min-width:96px}
+.btn.ghost{border-color:transparent;color:var(--ink-2)}
+.btn.sm{height:30px;padding:0 12px;font-size:12px}
+.btn.dis{color:var(--ink-4);border-color:var(--line)}
+.btn.ghost.dis{border-color:transparent}
+.btn.danger{border-color:transparent;color:var(--bad)}
+
+/* body */
+.main{display:grid;grid-template-columns:1fr 400px;gap:16px;padding:0 20px 20px;min-height:0}
+.main.full{grid-template-columns:1fr}
+.card{background:var(--surface);border-radius:16px;min-height:0;position:relative;overflow:hidden}
+.scene{background:var(--scene)}
+.scene svg.world{position:absolute;inset:0;width:100%;height:100%}
+.side{display:flex;flex-direction:column;gap:16px;min-height:0}
+
+/* scene overlays */
+.hud{position:absolute;left:20px;top:16px;font:13px var(--mono);color:var(--ink-3)}
+.hud b{color:var(--ink);font-weight:500}
+.veil{position:absolute;inset:0;background:rgba(15,15,15,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.veil b{font-weight:500;font-size:16px}
+.veil span{color:var(--ink-3);font-size:13px}
+.float{position:absolute;left:50%;transform:translateX(-50%);background:rgba(44,44,44,.92);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;gap:14px;padding:6px 6px 6px 20px;white-space:nowrap}
+.float .t{font-size:13px;color:var(--ink-2)}
+.float .t b{color:var(--ink);font-weight:500}
+.result{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(44,44,44,.94);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:20px;padding:20px 20px 20px 28px;display:flex;align-items:center;gap:36px}
+.result .k{font-size:12px;color:var(--ink-3)}
+.result .v{font:500 28px/1.2 var(--mono);letter-spacing:-.02em}
+
+/* side: score */
+.score{padding:24px}
+.score .k{font-size:13px;color:var(--ink-3)}
+.score .v{font:500 52px/1.05 var(--mono);letter-spacing:-.04em;margin-top:6px}
+.score .sub{font-size:13px;color:var(--ink-3);margin-top:6px}
+.score .sub .good{color:var(--good)}
+.track{position:relative;height:6px;border-radius:3px;background:var(--field);margin-top:20px}
+.track .fill{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--ink-2)}
+.track .fill.good{background:var(--good)}
+.track .tick{position:absolute;top:-5px;width:2px;height:16px;border-radius:1px;background:var(--ink-3)}
+.track-l{position:relative;height:16px;margin-top:6px;font:12px var(--mono);color:var(--ink-4)}
+.track-l span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);row-gap:16px;margin-top:22px}
+.stats .k{font-size:12px;color:var(--ink-3)}
+.stats .v{font:500 16px var(--mono);color:var(--ink-2);margin-top:2px}
+.stats .v.hi{color:var(--ink)}
+
+/* side: chart card */
+.chart-card{flex:1;display:flex;flex-direction:column;padding:16px 8px 8px}
+.chart-head{display:flex;align-items:center;gap:12px;padding:0 12px}
+.legend{display:flex;gap:16px;padding:12px 12px 0;font-size:12px;color:var(--ink-3)}
+.legend i{display:inline-block;width:14px;height:2px;border-radius:1px;margin-right:6px;vertical-align:3px}
+.plot{flex:1;min-height:0;position:relative}
+.plot svg{position:absolute;inset:0;width:100%;height:100%}
+.hint{font-size:12px;color:var(--ink-4);padding:0 12px 4px}
+
+/* drawer */
+.scrim{position:absolute;inset:56px 0 0 0;background:rgba(0,0,0,.45)}
+.drawer{position:absolute;left:12px;top:64px;bottom:12px;width:360px;background:var(--surface);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 48px rgba(0,0,0,.35)}
+.drawer-h{display:flex;align-items:center;padding:18px 20px 8px}
+.drawer-h b{font-weight:600;font-size:15px}
+.drawer-h .close{margin-left:auto}
+.drawer-body{flex:1;overflow:hidden;padding:4px 20px 12px}
+.drawer-foot{border-top:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;gap:10px}
+.group{padding:14px 0 6px}
+.group + .group{border-top:1px solid var(--line)}
+.group-h{display:flex;align-items:center;font-size:13px;font-weight:500;color:var(--ink);margin-bottom:10px}
+.group-h .meta{margin-left:auto;font-size:12px;font-weight:400;color:var(--ink-4)}
+.group.closed .group-h{margin-bottom:6px;color:var(--ink-2)}
+.group.closed .group-h .meta{font-family:var(--mono);color:var(--ink-3)}
+.row{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:10px;min-height:34px;margin-bottom:6px;position:relative}
+.row label{font-size:13px;color:var(--ink-2)}
+.field{height:34px;border-radius:10px;background:var(--field);border:1px solid var(--line);padding:0 12px;display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink)}
+.field.r{justify-content:flex-end;font-family:var(--mono)}
+.field.select::after{content:"";width:6px;height:6px;border-right:1.5px solid var(--ink-3);border-bottom:1.5px solid var(--ink-3);transform:rotate(45deg) translateY(-2px);margin-left:10px}
+.row.changed .field{border-color:rgba(229,139,78,.55);background:linear-gradient(0deg,rgba(229,139,78,.06),rgba(229,139,78,.06)),var(--field)}
+.was{font:12px var(--mono);color:var(--ink-4);text-decoration:line-through;margin-right:auto}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.toggle{width:34px;height:20px;border-radius:10px;background:var(--field);border:1px solid var(--line-2);position:relative;justify-self:end}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--ink-3)}
+.toggle.on{background:var(--ink-2);border-color:var(--ink-2)}
+.toggle.on::after{left:17px;background:var(--bg)}
+.notice{font-size:12px;color:var(--flare)}
+.box{display:inline-block;flex:none;vertical-align:middle;width:16px;height:16px;border-radius:5px;border:1px solid var(--line-2);background:var(--field);position:relative}
+.box.on{background:var(--ink-2);border-color:var(--ink-2)}
+.box.on::after{content:"";position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid var(--bg);border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px}
+
+/* champion side */
+.list{padding:8px}
+.item{display:grid;grid-template-columns:16px 10px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:10px}
+.item:hover,.item.sel{background:var(--hover)}
+.item .n{font-size:13px}
+.item .r{font:13px var(--mono);color:var(--ink-2);text-align:right}
+.item .r small{color:var(--ink-4);font-size:12px}
+.sec-title{font-size:13px;color:var(--ink-3);padding:20px 20px 4px}
+.slider{position:relative;height:34px;display:flex;align-items:center}
+.slider .rail{height:4px;border-radius:2px;background:var(--field);flex:1;position:relative}
+.slider .rail::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);border-radius:2px;background:var(--ink-3)}
+.slider .knob{position:absolute;left:var(--p);width:16px;height:16px;border-radius:50%;background:var(--ink);transform:translateX(-8px)}
+
+/* tables */
+table{width:100%;border-collapse:collapse}
+th{font:400 12px var(--sans);color:var(--ink-3);text-align:left;padding:0 14px;height:40px;white-space:nowrap}
+td{height:48px;padding:0 14px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2);white-space:nowrap}
+td.r,th.r{text-align:right}
+td.num{font-family:var(--mono)}
+td.name{color:var(--ink)}
+tr.sel td{background:var(--hover)}
+tr.sel td:first-child{border-radius:10px 0 0 10px} tr.sel td:last-child{border-radius:0 10px 10px 0}
+.tag{font-size:12px;color:var(--ink-3)}
+.tag.good{color:var(--good)} .tag.flare{color:var(--flare)}
+.search{height:36px;width:260px;border-radius:999px;background:var(--field);border:1px solid var(--line);display:flex;align-items:center;padding:0 16px;color:var(--ink-4);font-size:13px}
+
+/* experiment window */
+.exwin{width:1280px;height:820px;background:var(--bg);border:1px solid var(--line-2);border-radius:12px;display:grid;grid-template-rows:56px auto 1fr;gap:0;overflow:hidden}
+.ex-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px 20px 20px;min-height:0}
+.h2{font-size:15px;font-weight:500;padding:20px 24px 2px}
+.cap{font-size:13px;color:var(--ink-3);padding:0 24px 10px}
+
+/* tokens page */
+.sheet{width:1600px;background:var(--bg);border:1px solid var(--line-2);border-radius:12px;padding:40px;display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+.sheet h3{font-size:13px;font-weight:500;color:var(--ink-3);margin-bottom:16px}
+.sw{display:flex;align-items:center;gap:12px;margin-bottom:10px;font-size:13px}
+.sw i{width:44px;height:28px;border-radius:8px;border:1px solid var(--line)}
+.sw code{font:12px var(--mono);color:var(--ink-4);margin-left:auto}
+.ts div{display:flex;align-items:baseline;gap:16px;margin-bottom:12px}
+.ts code{font:12px var(--mono);color:var(--ink-4);width:150px;flex:none}
+</style>
+</head>
+<body>
+<div class="switcher">
+  <span>Screen</span>
+  <button data-s="running" aria-pressed="true">Train · running</button>
+  <button data-s="settings">Train · settings open</button>
+  <button data-s="paused">Train · paused with changes</button>
+  <button data-s="turbo">Train · turbo</button>
+  <button data-s="finished">Train · finished</button>
+  <button data-s="replay">Replay</button>
+  <button data-s="network">Network tab</button>
+  <button data-s="champion">Champion</button>
+  <button data-s="runs">Runs</button>
+  <button data-s="experiment">Experiment</button>
+  <button data-s="system">Tokens</button>
+</div>
+<div class="stage"><div class="scaler" id="scaler"><div id="screen"></div></div></div>
+<script>
+let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const W=20,H=400/30;
+const terrain=(()=>{seed=11;const p=[];for(let i=0;i<11;i++){let y=H/4+(rnd()-.4)*2.4;if(i>=3&&i<=7)y=H/4;p.push([W/10*i,y]);}return p;})();
+const padX1=W/10*4,padX2=W/10*6,padY=H/4;
+const LANDER=[[-14,17],[-17,0],[-17,-10],[17,-10],[17,0],[14,17]].map(([x,y])=>[x/30,y/30]);
+function lander(x,y,a,cls,flame){
+  const pts=LANDER.map(([px,py])=>`${px},${-py}`).join(' ');
+  const fl=flame?`<path d="M-0.17 0.36 L0 ${0.8+rnd()*0.25} L0.17 0.36Z" fill="var(--flare)" opacity="${cls==='crowd'?.45:.9}" stroke="none"/>`:'';
+  return `<g class="${cls}" transform="translate(${x} ${H-y}) rotate(${-a})">${fl}<polygon points="${pts}"/><line x1="-0.5" y1="0.25" x2="-0.68" y2="0.6"/><line x1="0.5" y1="0.25" x2="0.68" y2="0.6"/></g>`;
+}
+function world({mode='train',only=null,champs=null}={}){
+  seed=3; const t=terrain.map(([x,y])=>`${x},${H-y}`).join(' ');
+  let s=`<svg class="world" viewBox="-0.8 -0.6 21.6 14.4" preserveAspectRatio="xMidYMax meet"><defs><style>
+  .crowd polygon{fill:rgba(245,245,245,.07);stroke:rgba(245,245,245,.26);stroke-width:.035}.crowd line{stroke:rgba(245,245,245,.26);stroke-width:.05}
+  .elite polygon{fill:rgba(245,245,245,.16);stroke:rgba(245,245,245,.75);stroke-width:.045}.elite line{stroke:rgba(245,245,245,.75);stroke-width:.06}
+  .best polygon{fill:rgba(229,139,78,.30);stroke:var(--flare);stroke-width:.06}.best line{stroke:var(--flare);stroke-width:.08}
+  .landed polygon{fill:rgba(125,190,150,.14);stroke:var(--good);stroke-width:.05}.landed line{stroke:var(--good);stroke-width:.06}
+  .crashed polygon{fill:none;stroke:rgba(217,119,107,.5);stroke-width:.04}.crashed line{stroke:rgba(217,119,107,.5);stroke-width:.05}
+  .c1 polygon{fill:rgba(229,139,78,.28);stroke:var(--c1);stroke-width:.06}.c1 line{stroke:var(--c1);stroke-width:.08}
+  .c2 polygon{fill:rgba(143,179,217,.28);stroke:var(--c2);stroke-width:.06}.c2 line{stroke:var(--c2);stroke-width:.08}
+  .c3 polygon{fill:rgba(140,199,166,.28);stroke:var(--c3);stroke-width:.06}.c3 line{stroke:var(--c3);stroke-width:.08}
+  </style></defs>
+  <polygon points="-1,${H+1} ${t} ${W+1},${H+1}" fill="var(--ground)"/>
+  <polyline points="${t}" fill="none" stroke="var(--ground-edge)" stroke-width=".035"/>
+  <line x1="${padX1}" y1="${H-padY}" x2="${padX2}" y2="${H-padY}" stroke="var(--ink)" stroke-width=".06" stroke-linecap="round"/>
+  ${[padX1,padX2].map(x=>`<line x1="${x}" y1="${H-padY}" x2="${x}" y2="${H-padY-0.7}" stroke="var(--ink-3)" stroke-width=".035"/><path d="M${x} ${H-padY-0.7} l0.4 0.13 l-0.4 0.13Z" fill="var(--ink-2)"/>`).join('')}`;
+  if(only){ s+=`<polyline points="10,0.6 10.4,1.6 10.9,2.9 11.1,4.2 11.0,5.5 10.7,6.6 10.4,7.5" fill="none" stroke="rgba(229,139,78,.35)" stroke-width=".04" stroke-dasharray=".12 .1"/>`+lander(...only,'best',true); }
+  else if(champs){ s+='<g opacity=".45">'; for(let i=0;i<49;i++) s+=lander(2.5+rnd()*15,3.5+rnd()*8,(rnd()-.5)*60,'crowd',false); s+='</g>'; champs.forEach(c=>s+=lander(...c)); }
+  else{ for(let i=0;i<50;i++){ const r=rnd(); let x,y,a,c='crowd';
+      if(r<.18){x=padX1+.3+rnd()*(padX2-padX1-.6);y=padY+.32;a=(rnd()-.5)*6;c='landed';}
+      else if(r<.3){x=2+rnd()*16;y=terrain[Math.floor(x/2)][1]+.25;a=(rnd()-.5)*120;c='crashed';}
+      else{x=2.5+rnd()*15;y=4.5+rnd()*7.5;a=(rnd()-.5)*50;}
+      s+=lander(x,y,a,c,c==='crowd'&&rnd()<.35); }
+    s+=lander(9.2,5.4,-5,'elite',true)+lander(11.4,6.1,8,'elite',true)+lander(10.3,4.6,-4,'best',true); }
+  return s+'</svg>';
+}
+function series(n){seed=21;const best=[],mean=[],ever=[],val=[];let e=-400;
+  for(let g=0;g<n;g++){const b0=-260+520*(1-Math.exp(-g/22));const b=Math.min(300,b0+(rnd()-.3)*70);best.push(b);mean.push(b0-190+(rnd()-.5)*40);e=Math.max(e,b);ever.push(e);if(g%5===0)val.push([g,b-25-rnd()*40]);}
+  return{best,mean,ever,val};}
+function chart({n=66,w=380,h=300,tweak=null,overlay=null}={}){
+  const d=series(n),lo=-300,hi=330,X=g=>34+g/Math.max(n-1,1)*(w-46),Y=v=>10+(hi-v)/(hi-lo)*(h-34);
+  const line=(a,st)=>`<polyline points="${a.map((v,i)=>`${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke-linejoin="round" ${st}/>`;
+  let s=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">`;
+  [-200,0,200].forEach(v=>{s+=`<line x1="34" x2="${w-12}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,${v===0?.08:.04})"/><text x="26" y="${Y(v)+4}" text-anchor="end" fill="var(--ink-4)" font-family="Geist Mono" font-size="11">${v}</text>`;});
+  s+=`<text x="34" y="${h-6}" fill="var(--ink-4)" font-family="Geist Mono" font-size="11">0</text><text x="${w-12}" y="${h-6}" text-anchor="end" fill="var(--ink-4)" font-family="Geist Mono" font-size="11">${n}</text>`;
+  s+=`<line x1="34" x2="${w-12}" y1="${Y(200)}" y2="${Y(200)}" stroke="var(--good)" stroke-opacity=".5" stroke-dasharray="2 5" stroke-linecap="round"/>`;
+  if(tweak) s+=`<line x1="${X(tweak)}" x2="${X(tweak)}" y1="16" y2="${h-24}" stroke="var(--ink-4)" stroke-dasharray="2 4"/><text x="${X(tweak)+6}" y="24" fill="var(--ink-3)" font-size="11" font-family="Geist Mono">σ 0.20 → 0.05</text>`;
+  if(overlay){overlay.forEach(([c,k])=>{seed=k;let e=-300;const a=[];for(let g=0;g<n;g++){e=Math.max(e,-240+500*(1-Math.exp(-g/(18+k)))+(rnd()-.5)*30);a.push(e);}s+=line(a,`stroke="${c}" stroke-width="1.75"`);});return s+'</svg>';}
+  s+=line(d.mean,`stroke="var(--ink-4)" stroke-width="1.5"`)+line(d.best,`stroke="var(--flare)" stroke-width="1.75"`);
+  s+=`<circle cx="${X(n-1)}" cy="${Y(d.best[n-1])}" r="3.5" fill="var(--flare)"/>`;
+  return s+'</svg>';
+}
+function network(w=380,h=340){seed=5;const L=[8,16,4],xs=[62,w/2,w-70],ys=L.map(n=>Array.from({length:n},(_,i)=>h/2-6+(i-(n-1)/2)*(n>8?17:30)));
+  let s=`<svg viewBox="0 0 ${w} ${h}">`;
+  for(let l=0;l<2;l++)ys[l].forEach(a=>ys[l+1].forEach(b=>{const v=rnd()*2-1,o=Math.pow(Math.abs(v),2)*.8;if(o<.05)return;s+=`<line x1="${xs[l]}" y1="${a}" x2="${xs[l+1]}" y2="${b}" stroke="${v>0?'var(--flare)':'var(--ink-2)'}" stroke-opacity="${o.toFixed(2)}" stroke-width="${(.5+Math.abs(v)).toFixed(2)}"/>`;}));
+  const inL=['x','y','vx','vy','angle','spin','leg L','leg R'],outL=['idle','left','main','right'];
+  ys.forEach((c,l)=>c.forEach((y,i)=>{const a=rnd()*2-1,on=l===2&&i===2;
+    s+=`<circle cx="${xs[l]}" cy="${y}" r="${l===1?4.5:6}" fill="${a>0?`rgba(229,139,78,${(a*.85).toFixed(2)})`:`rgba(180,180,180,${(-a*.6).toFixed(2)})`}" stroke="${on?'var(--ink)':'rgba(255,255,255,.2)'}" stroke-width="${on?2:1}"/>`;
+    if(l===0)s+=`<text x="${xs[0]-14}" y="${y+4}" text-anchor="end" fill="var(--ink-3)" font-size="11" font-family="Geist Mono">${inL[i]}</text>`;
+    if(l===2)s+=`<text x="${xs[2]+14}" y="${y+4}" fill="${on?'var(--ink)':'var(--ink-3)'}" font-size="11" font-family="Geist Mono">${outL[i]}</text>`;}));
+  return s+'</svg>';}
+
+/* blocks */
+function topBar({mode='Train',state='running',speed='1×'}={}){
+  const label={idle:'Start',running:'Pause',paused:'Resume',finished:'New run'}[state];
+  let act='';
+  if(mode==='Train') act=`<button class="btn ghost">Settings</button>
+    <div class="pills sm">${['1×','4×','16×','Turbo'].map(s=>`<button class="${s===speed?'on':''}">${s}</button>`).join('')}</div>
+    <button class="btn ghost${state==='paused'?'':' dis'}">Next</button>
+    <button class="btn ${state==='running'||state==='paused'?'':'dis'}">Stop</button>
+    <button class="btn primary">${label}</button>`;
+  if(mode==='Champion') act=`<button class="btn ghost">New terrain</button><div class="pills sm">${['1×','4×','16×'].map(s=>`<button class="${s===speed?'on':''}">${s}</button>`).join('')}</div><button class="btn primary">Pause</button>`;
+  if(mode==='Runs') act=`<button class="btn ghost">Open folder</button>`;
+  return `<div class="top"><div class="brand">GA Rocket Lab<span class="menu">Menu</span></div>
+    <div class="pills">${['Train','Champion','Runs'].map(m=>`<button class="${m===mode?'on':''}">${m}</button>`).join('')}</div>
+    <div class="actions">${act}</div></div>`;
+}
+function scoreCard({best='270.5',solved=true,gen=66}={}){
+  const pct=v=>((v+300)/600*100);
+  return `<div class="card score"><div class="k">Best score</div>
+    <div class="v num">${best}</div>
+    <div class="sub">${solved?'<span class="good">Landed reliably</span> · validated 241.2':'Not landing reliably yet'}</div>
+    <div class="track"><div class="fill ${solved?'good':''}" style="width:${pct(parseFloat(best))}%"></div><div class="tick" style="left:${pct(200)}%"></div></div>
+    <div class="track-l"><span style="left:${pct(200)}%">200 = solved</span></div>
+    <div class="stats">
+      <div><div class="k">This generation</div><div class="v num hi">212.4</div></div>
+      <div><div class="k">Average</div><div class="v num">−16.4</div></div>
+      <div><div class="k">Validation</div><div class="v num">−79.7</div></div>
+      <div><div class="k">Generation</div><div class="v num hi">${gen}<span style="color:var(--ink-4)"> / 200</span></div></div>
+      <div><div class="k">Episodes</div><div class="v num">3 300</div></div>
+      <div><div class="k">Elapsed</div><div class="v num">0:44</div></div>
+    </div></div>`;
+}
+function chartCard({tab='Progress',n=66,tweak=null}={}){
+  const body= tab==='Network'? network() : chart({n,tweak});
+  const legend= tab==='Progress'? `<div class="legend"><span><i style="background:var(--flare)"></i>Best</span><span><i style="background:var(--ink-4)"></i>Average</span><span><i style="background:repeating-linear-gradient(90deg,var(--good) 0 2px,transparent 2px 6px);opacity:.7"></i>Solved</span></div>`
+    : `<div class="legend"><span>8 inputs → 16 → 4 actions · 212 weights found by the GA</span></div>`;
+  return `<div class="card chart-card"><div class="chart-head"><div class="pills sm">${['Progress','Diversity','Network'].map(t=>`<button class="${t===tab?'on':''}">${t}</button>`).join('')}</div></div>
+    ${legend}<div class="plot">${body}</div>${tab==='Progress'?'<div class="hint">Click the chart to replay that generation</div>':''}</div>`;
+}
+function sceneCard({veil=false,result=false,replay=false,only=null,hud=true}={}){
+  return `<div class="card scene">${world({only})}
+    ${hud&&!replay?`<div class="hud">Generation <b>66</b> of 200</div>`:''}
+    ${veil?`<div class="veil"><b>Turbo</b><span>Drawing is paused. Charts keep updating.</span></div>`:''}
+    ${replay?`<div class="float" style="top:16px"><span class="t">Replaying the best of generation <b>65</b> · score <b class="num">231.4</b></span><button class="btn sm">Replay again</button><button class="btn sm primary">Done</button></div>`:''}
+    ${result?`<div class="result"><div><div class="k">Final score</div><div class="v num" style="color:var(--good)">267.8</div></div><div><div class="k">Result</div><div style="font-size:15px;margin-top:4px">Solved at generation 142</div><div style="font-size:12px;color:var(--ink-4);margin-top:2px">Averaged over 100 new terrains</div></div><div style="display:flex;gap:8px"><button class="btn">Save as champion</button><button class="btn primary">New run</button></div></div>`:''}
+  </div>`;
+}
+function drawer({paused=false}={}){
+  const sel=(l,v)=>`<div class="row"><label>${l}</label><div class="field select">${v}</div></div>`;
+  const num=(l,v,was)=>`<div class="row${was?' changed':''}"><label>${l}</label><div class="field r">${was?`<span class="was">${was}</span>`:''}${v}</div></div>`;
+  const closed=(t,m)=>`<div class="group closed"><div class="group-h">${t}<span class="meta">${m}</span></div></div>`;
+  return `<div class="scrim"></div><div class="drawer">
+    <div class="drawer-h"><b>Settings</b><button class="btn ghost sm close">Close</button></div>
+    <div class="drawer-body">
+      ${paused?'':`<div class="group"><div class="group-h">Run</div>${sel('Algorithm','Genetic algorithm')}<div class="row"><label>Population</label><div class="pair"><div class="field r">50</div><div class="field r">200 gens</div></div></div>${num('Seed','42')}</div>`}
+      <div class="group"><div class="group-h">Selection${paused?'<span class="meta">Editable while paused</span>':''}</div>${sel('Method','Tournament')}${num('Tournament size','3')}</div>
+      <div class="group"><div class="group-h">Crossover</div>${sel('Method','Uniform')}${num('Rate','0.80')}</div>
+      <div class="group"><div class="group-h">Mutation</div>${sel('Method','Gaussian')}${num('Rate','0.05')}${paused?num('Strength σ','0.05','0.20'):num('Strength σ','0.20')}</div>
+      <div class="group"><div class="group-h">Elitism</div>${paused?num('Elites','4','2'):num('Elites','2')}</div>
+      ${paused?closed('Run, network, environment','locked while training'):closed('Network','8 · 16 · 4')+closed('Environment','Calm')}
+    </div>
+    <div class="drawer-foot">${paused?`<span class="notice">2 changes apply when you resume</span><button class="btn ghost sm" style="margin-left:auto">Discard</button>`:`<span style="font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:10px"><span class="toggle"></span>Advanced</span><button class="btn ghost sm" style="margin-left:auto">Presets</button>`}</div>
+  </div>`;
+}
+function train(o={}){
+  return `<div class="win">${topBar({state:o.state||'running',speed:o.speed})}
+    <div class="main">${sceneCard(o)}<div class="side">${scoreCard({gen:o.n||66})}${chartCard({tab:o.tab,n:o.n||66,tweak:o.tweak})}</div></div>
+    ${o.drawer?drawer({paused:o.state==='paused'}):''}</div>`;
+}
+const screens={
+  running:()=>train({}),
+  settings:()=>train({state:'idle',drawer:true}),
+  paused:()=>train({state:'paused',drawer:true,tweak:40}),
+  turbo:()=>train({speed:'Turbo',veil:true,n:140}),
+  finished:()=>train({state:'finished',result:true,hud:false,n:200}),
+  replay:()=>train({state:'paused',replay:true,only:[10.4,7.4,6]}),
+  network:()=>train({tab:'Network'}),
+  champion:()=>{
+    const champs=[['var(--c1)','Tournament, 400 gens','13','14',1],['var(--c2)','Roulette, 300 gens','9','14',1],['var(--c3)','No crossover','11','14',1],['var(--c4)','σ decay, 400 gens','—','',0]];
+    const side=`<div class="side"><div class="card" style="flex:none"><div class="sec-title" style="display:flex">Champions<span style="margin-left:auto;color:var(--ink-4)">Landed</span></div>
+      <div class="list">${champs.map(([c,n,l,t,on],i)=>`<div class="item${i===0?' sel':''}"><span class="box ${on?'on':''}"></span><span class="dot" style="background:${c}"></span><span class="n">${n}</span><span class="r">${t?`${l}<small> / ${t}</small>`:'<small>off</small>'}</span></div>`).join('')}</div>
+      <div style="display:flex;gap:8px;padding:0 20px 20px"><button class="btn sm">Add</button><button class="btn ghost sm">Reset counts</button></div></div>
+      <div class="card" style="flex:1"><div class="sec-title">Weather</div><div style="padding:6px 20px 20px">
+        <div class="row"><label>Gravity</label><div class="pair" style="grid-template-columns:1fr 72px"><div class="slider" style="--p:83%"><div class="rail"></div><div class="knob"></div></div><div class="field r">−10.0</div></div></div>
+        <div class="row"><label>Wind</label><span class="toggle on"></span></div>
+        <div class="row changed"><label>Wind power</label><div class="field r"><span class="was">15.0</span>18.0</div></div>
+        <div class="row"><label>Turbulence</label><div class="field r">1.5</div></div>
+        <div class="row"><label>New terrain</label><span class="toggle on"></span></div>
+        <div class="row"><label>Random crowd</label><span class="toggle on"></span></div>
+        <div style="display:flex;align-items:center;margin-top:10px"><span class="notice">Applies on the next landing</span><button class="btn sm" style="margin-left:auto">Apply now</button></div></div></div></div>`;
+    return `<div class="win">${topBar({mode:'Champion'})}<div class="main"><div class="card scene">${world({champs:[[9.6,6.2,-6,'c1',true],[11.2,7.4,10,'c2',true],[10.4,5.1,2,'c3',false]]})}<div class="hud">Landing <b>14</b> · wind <b>18.0</b></div></div>${side}</div></div>`;
+  },
+  runs:()=>{
+    const rows=[[1,'var(--c1)','champ_a','Nov 8, 14:01','Tournament · uniform · σ 0.20','400','267.8','Solved','good'],[1,'var(--c2)','champ_b','Nov 8, 14:01','Tournament · uniform · σ 0.15','400','264.7','Solved','good'],[0,'','champ_c','Nov 8, 14:01','Tournament · uniform · σ 0.10','300','268.4','Solved','good'],[0,'','ga-tour3-uniform-gauss0.05-s42','Nov 8, 14:10','Tournament · uniform · σ 0.05','42','−48.5','Not solved',''],[0,'','ga-tour3-uniform-gauss0.2-s42-2','Nov 8, 14:29','Tournament · uniform · σ 0.20','40','—','Stopped',''],[0,'','ga-tour3-uniform-gauss0.2-s42-3','Nov 8, 14:43','Tournament · uniform · σ 0.20','77','—','Stopped · changed','flare']];
+    const tbl=`<table><tr><th style="width:40px"></th><th>Run</th><th>Started</th><th>Setup</th><th class="r">Generations</th><th class="r">Final score</th><th>Result</th></tr>
+      ${rows.map(([on,c,n,d,s,g,f,r,cl],i)=>`<tr class="${i===0?'sel':''}"><td><span class="box ${on?'on':''}" style="${on?`background:${c};border-color:${c}`:''}"></span></td><td class="name">${n}</td><td>${d}</td><td>${s}</td><td class="r num">${g}</td><td class="r num" style="color:${cl==='good'?'var(--good)':'var(--ink-2)'}">${f}</td><td><span class="tag ${cl}">${r}</span></td></tr>`).join('')}</table>`;
+    return `<div class="win">${topBar({mode:'Runs'})}<div class="main"><div class="card" style="padding:12px 12px 0"><div style="display:flex;align-items:center;padding:8px 14px 12px"><span style="font-size:15px;font-weight:500">Runs</span><span style="font-size:13px;color:var(--ink-3);margin-left:12px">Tick up to six to compare</span><div class="search" style="margin-left:auto">Search runs</div></div>${tbl}</div>
+      <div class="side"><div class="card score"><div class="k">champ_a</div><div class="v num">267.8</div><div class="sub"><span class="good">Solved</span> at generation 142 · 8 min 25 s</div>
+        <div style="display:flex;gap:8px;margin-top:20px;flex-wrap:wrap"><button class="btn sm">Use these settings</button><button class="btn sm">Save as champion</button><button class="btn sm danger" style="margin-left:auto">Delete</button></div></div>
+        <div class="card chart-card"><div class="chart-head"><span style="font-size:13px;color:var(--ink-3)">Best score over time</span></div><div class="legend"><span><i style="background:var(--c1)"></i>champ_a</span><span><i style="background:var(--c2)"></i>champ_b</span></div><div class="plot">${chart({n:400,overlay:[['var(--c1)',2],['var(--c2)',9]]})}</div></div></div></div></div>`;
+  },
+  experiment:()=>{
+    const box=(c,q1,q3,m,lo,hi,x)=>`<line x1="${x}" x2="${x}" y1="${lo}" y2="${hi}" stroke="${c}" stroke-opacity=".5" stroke-linecap="round"/><rect x="${x-20}" y="${q3}" width="40" height="${q1-q3}" rx="6" fill="${c}" fill-opacity=".14" stroke="${c}" stroke-opacity=".8"/><line x1="${x-20}" x2="${x+20}" y1="${m}" y2="${m}" stroke="${c}" stroke-width="2"/>`;
+    const bp=`<svg viewBox="0 0 560 300" style="width:100%;height:280px"><line x1="40" x2="545" y1="80" y2="80" stroke="var(--good)" stroke-opacity=".5" stroke-dasharray="2 5"/>${[0,100,200,300].map((v,i)=>`<text x="30" y="${240-i*80+4}" text-anchor="end" font-size="11" fill="var(--ink-4)" font-family="Geist Mono">${v}</text>`).join('')}
+      ${box('var(--ink-3)',150,95,120,170,70,110)}${box('var(--ink-3)',130,70,95,160,52,220)}${box('var(--flare)',90,45,62,120,30,330)}${box('var(--ink-3)',115,60,84,150,40,440)}
+      ${['Roulette','Rank','Tournament 5','Truncation'].map((t,i)=>`<text x="${110+i*110}" y="280" text-anchor="middle" font-size="12" fill="var(--ink-2)" font-family="Geist">${t}</text>`).join('')}</svg>`;
+    return `<div class="exwin"><div class="top"><div class="brand">Experiment<span class="menu">Which selection works best?</span></div><div class="pills"><button>Setup</button><button>Progress</button><button class="on">Results</button></div><div class="actions"><span style="font-size:13px;color:var(--ink-3)">150 runs · 1 h 12 min</span><button class="btn ghost sm">Copy table</button></div></div>
+      <div style="padding:0 20px"><div class="card" style="padding:4px 12px"><table><tr><th>Variant</th><th class="r">Average ± sd</th><th class="r">Median</th><th class="r">Solved</th></tr>
+      ${[['Roulette','112.4 ± 61.0','121.0','5 of 30'],['Rank','168.9 ± 48.3','176.4','12 of 30'],['Tournament 5','221.6 ± 31.7','229.0','24 of 30'],['Truncation','190.2 ± 40.9','198.5','14 of 30']].map((r,i)=>`<tr${i===2?' class="sel"':''}><td class="name"><span class="dot" style="background:${i===2?'var(--flare)':'var(--ink-4)'};margin-right:10px"></span>${r[0]}</td><td class="r num">${r[1]}</td><td class="r num">${r[2]}</td><td class="r num">${r[3]}</td></tr>`).join('')}</table></div></div>
+      <div class="ex-grid"><div class="card"><div class="h2">Final scores</div><div class="cap">30 runs per variant. The dashed line is the solve threshold.</div><div style="padding:0 16px">${bp}</div></div>
+      <div class="card"><div class="h2">Is the difference real?</div><div class="cap">Mann–Whitney U with Holm correction. Kruskal–Wallis p &lt; 0.001.</div><div style="padding:0 12px"><table><tr><th>Comparison</th><th class="r">p</th><th>Verdict</th></tr>
+      ${[['Tournament 5 vs Roulette','<0.001','Tournament 5 better',1],['Tournament 5 vs Rank','0.002','Tournament 5 better',1],['Tournament 5 vs Truncation','0.031','Tournament 5 better',1],['Rank vs Roulette','0.004','Rank better',1],['Truncation vs Rank','0.41','No real difference',0]].map(r=>`<tr><td class="name">${r[0]}</td><td class="r num" style="color:${r[3]?'var(--good)':'var(--ink-3)'}">${r[1]}</td><td><span class="tag ${r[3]?'good':''}">${r[2]}</span></td></tr>`).join('')}</table></div></div></div></div>`;
+  },
+  system:()=>{const sw=(n,v,c)=>`<div class="sw"><i style="background:${v}"></i>${n}<code>${c}</code></div>`;
+    return `<div class="sheet"><div><h3>Surfaces</h3>${sw('Window','var(--bg)','#171717')}${sw('Card','var(--surface)','#212121')}${sw('Selected / hover','var(--surface-2)','#2C2C2C')}${sw('Field (inset)','var(--field)','#141414')}${sw('Scene','var(--scene)','#0F0F0F')}${sw('Ground','var(--ground)','#262626')}
+      <h3 style="margin-top:28px">Text</h3>${sw('Primary','var(--ink)','#F5F5F5')}${sw('Secondary','var(--ink-2)','#B4B4B4')}${sw('Tertiary','var(--ink-3)','#8E8E8E')}${sw('Disabled','var(--ink-4)','#5E5E5E')}</div>
+      <div><h3>Meaning</h3>${sw('Flare — best individual, pending changes','var(--flare)','#E58B4E')}${sw('Good — landed, solved, significant','var(--good)','#7DBE96')}${sw('Bad — crashed, delete','var(--bad)','#D9776B')}
+      <h3 style="margin-top:28px">Champions and compared runs only</h3><div style="display:flex;gap:10px">${['--c1','--c2','--c3','--c4'].map(c=>`<span class="dot" style="width:24px;height:24px;background:var(${c})"></span>`).join('')}</div>
+      <h3 style="margin-top:28px">Controls</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary">Pause</button><button class="btn">Stop</button><button class="btn ghost">Settings</button><button class="btn dis">Next</button><div class="pills sm"><button class="on">1×</button><button>4×</button><button>16×</button></div></div>
+      <div style="display:flex;gap:10px;margin-top:12px;align-items:center"><div class="field select" style="width:160px">Tournament</div><div class="field r" style="width:80px">0.80</div><span class="toggle on"></span><span class="box on"></span></div></div>
+      <div class="ts"><h3>Type — Geist and Geist Mono</h3><div><code>score 52 mono 500</code><span class="num" style="font-size:52px;font-weight:500;letter-spacing:-.04em">267.8</span></div><div><code>result 28 mono 500</code><span class="num" style="font-size:28px;font-weight:500">231.4</span></div><div><code>stat 16 mono 500</code><span class="num" style="font-size:16px;font-weight:500">−16.4</span></div><div><code>title 15 500</code><span style="font-size:15px;font-weight:500">Settings</span></div><div><code>body 14 / control 13</code><span>Replaying the best of generation 65</span></div><div><code>caption 12</code><span style="font-size:12px;color:var(--ink-3)">Click the chart to replay</span></div>
+      <h3 style="margin-top:28px">Shape</h3><div><code>buttons, pills</code><span style="font-size:13px;color:var(--ink-2)">fully rounded</span></div><div><code>fields</code><span style="font-size:13px;color:var(--ink-2)">10 px radius, 34 px high</span></div><div><code>cards</code><span style="font-size:13px;color:var(--ink-2)">16 px radius, 20 px gutter</span></div></div></div>`;}
+};
+function show(n){document.getElementById('screen').innerHTML=screens[n]();document.querySelectorAll('.switcher button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===n));try{localStorage.setItem('ui2',n)}catch(e){}fit();}
+function fit(){const el=document.getElementById('screen').firstElementChild;if(!el)return;const k=Math.min(1,(innerWidth-32)/el.offsetWidth);const s=document.getElementById('scaler');s.style.transform=`scale(${k})`;s.style.width=el.offsetWidth*k+'px';s.style.height=el.offsetHeight*k+'px';}
+document.querySelectorAll('.switcher button').forEach(b=>b.onclick=()=>show(b.dataset.s));
+addEventListener('resize',fit);
+let st='running';try{st=localStorage.getItem('ui2')||'running'}catch(e){}
+show(screens[st]?st:'running');
+</script>
+</body>
+</html>

@@ -37,6 +37,7 @@ class Experiment:
     budget: int = 10_000
     variants: list[Variant] = field(default_factory=list)
     base_overrides: dict[str, Any] = field(default_factory=dict)
+    question: str = ""  # plain-language research question shown in the UI (falls back to the name)
 
     def to_dict(self) -> dict[str, Any]:
         d = {"name": self.name, "base_config": self.base_config, "runs": self.runs, "budget_mode": self.budget_mode,
@@ -44,6 +45,8 @@ class Experiment:
                                                                 for v in self.variants]}
         if self.base_overrides:
             d["base_overrides"] = self.base_overrides
+        if self.question:
+            d["question"] = self.question
         return d
 
     @classmethod
@@ -51,7 +54,7 @@ class Experiment:
         return cls(d["name"], d.get("base_config", "presets/default.json"), int(d.get("runs", 30)),
                    d.get("budget_mode", "episodes"), int(d.get("budget", 10_000)),
                    [Variant(v["name"], dict(v.get("overrides", {})), v.get("group", "")) for v in d["variants"]],
-                   dict(d.get("base_overrides", {})))
+                   dict(d.get("base_overrides", {})), str(d.get("question", "")))
 
     def base(self) -> Config:
         if isinstance(self.base_config, dict):

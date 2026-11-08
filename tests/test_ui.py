@@ -62,14 +62,15 @@ def test_panel_roundtrip_and_tweak_modes(win):
     w.panel.set_config(cfg)
     assert w.panel.config() == cfg
     w.panel.set_mode("tweak")
-    assert w.panel.fields["mutation.sigma"].widget.isEnabled()
-    assert not w.panel.fields["population_size"].widget.isEnabled()
+    assert not w.panel.fields["mutation.sigma"].widget.isReadOnly()
+    assert w.panel.fields["population_size"].widget.isReadOnly()  # not tweakable
     w.panel.set_mode("locked")
-    assert not w.panel.fields["mutation.sigma"].widget.isEnabled()
+    assert w.panel.fields["mutation.sigma"].widget.isReadOnly()
     w.panel.set_mode("edit")
     w.panel.hidden_edit.setText("0,99")
     assert w.panel.errors()
-    assert not w.btn_start.isEnabled() or True
+    assert not w.btn_primary.isEnabled()  # Start is disabled while the settings are invalid
+    assert "hidden layers" in w.btn_primary.toolTip().lower()
 
 
 def test_full_train_flow_with_tweak(win):
@@ -77,16 +78,16 @@ def test_full_train_flow_with_tweak(win):
     w.panel.set_config(small_cfg(max_generations=40))
     w.speed_buttons[3].click()  # turbo
     pump(app, 0.3)
-    w.btn_start.click()
+    w.btn_primary.click()  # Start
     assert w.state == "running"
     assert pump(app, until=lambda: len(w.stats) >= 3)
-    w.btn_pause.click()
+    w.btn_primary.click()  # Pause
     assert w.state == "paused"
     pump(app, 0.5)
     w.panel.fields["mutation.sigma"].set(0.05)
     w.panel._on_edit()
     assert w.panel.has_unapplied_tweaks()
-    w.btn_pause.click()  # resume
+    w.btn_primary.click()  # Resume
     assert pump(app, until=lambda: len(w.changes) >= 1)
     assert w.changes[0].changes["mutation.sigma"] == (0.2, 0.05)
     w.btn_stop.click()
@@ -98,12 +99,13 @@ def test_full_train_flow_with_tweak(win):
     assert any(r.folder == w.session.folder for r in w.runs_tab.model.rows)
     # replay and exit
     w.speed_buttons[2].click()
-    w.btn_replay.click()
-    assert w.state == "replay" and w.replay_banner.isVisible()
+    w.on_replay_last()
+    assert w.state == "replay" and w.scene.pill.isVisible()
     pump(app, 1.0)
     w.on_exit_replay()
     assert w.state == "finished"
-    w.on_reset()
+    assert w.scene.result.isVisible()  # the finished card is back
+    w.btn_primary.click()  # New run
     assert w.state == "idle"
 
 
@@ -112,7 +114,7 @@ def test_natural_finish_next_gen_and_restore_config(win):
     cfg = small_cfg(max_generations=3)
     w.panel.set_config(cfg)
     w.speed_buttons[3].click()
-    w.btn_start.click()
+    w.btn_primary.click()
     assert pump(app, until=lambda: w.state == "finished", timeout=90)
     assert w.session.history.status == "finished" and len(w.stats) == 3
     # config persisted to settings
@@ -127,9 +129,9 @@ def test_next_gen_pauses_after_one_generation(win):
     app, w = win
     w.panel.set_config(small_cfg(max_generations=20))
     w.speed_buttons[3].click()
-    w.btn_start.click()
+    w.btn_primary.click()
     assert pump(app, until=lambda: len(w.stats) >= 1)
-    w.btn_pause.click()
+    w.btn_primary.click()  # Pause
     pump(app, 0.6)
     n = len(w.stats)
     w.btn_next.click()
@@ -153,8 +155,8 @@ def test_champion_mode_two_champions_and_weather(win, tmp_path):
     champs = [Champion(f"c{i}", (16,), "tanh", rng.normal(size=m.n_genes), source={"val_score": 1.0 * i}) for i in range(2)]
     w.champ_panel.set_champions(champs, None)
     for i in range(2):
-        w.champ_panel.list.item(i).setCheckState(__import__("PySide6.QtCore", fromlist=["Qt"]).Qt.CheckState.Checked)
-    w.champ_panel.crowd_spin.setValue(5)
+        w.champ_panel.rows[i].check.setChecked(True)
+    w.champ_panel.crowd_n = 5
     w.speed_buttons[2].click()
     w.btn_champion.click()
     assert w.mode == "champion" and w.champ_state == "running"
@@ -167,9 +169,9 @@ def test_champion_mode_two_champions_and_weather(win, tmp_path):
     assert w.champ_panel.pending_label.isVisible()
     w.champ_panel.btn_apply.click()
     assert pump(app, until=lambda: not w.champ_panel.pending_label.isVisible(), timeout=30)
-    w.btn_pause.click()
-    assert w.champ_state == "paused"
-    w.btn_pause.click()
+    w.btn_champ_primary.click()  # Pause
+    assert w.champ_state == "paused" and w.btn_champ_primary.text() == "Resume"
+    w.btn_champ_primary.click()
     w.btn_train.click()
     assert w.mode == "train" and w.state == "idle"
 
@@ -197,7 +199,7 @@ def test_experiment_window_small_experiment_and_cancel(win, tmp_path, monkeypatc
     assert pump(app, until=lambda: not ew.is_running(), timeout=180)
     assert ew.analysis is not None and not ew.analysis.partial
     assert ew.summary_table.rowCount() == 3 and ew.test_table.rowCount() == 3
-    assert not ew._pix["box"].isNull() and not ew._pix["conv"].isNull()
+    assert ew.box_widget.names == ["A", "B", "C"] and not ew._pix["conv"].isNull()
     # cancel: a bigger run is stopped quickly and shows partial results
     ew.runs_spin.setValue(30)
     ew.budget_spin.setValue(400)
@@ -215,9 +217,10 @@ def test_shortcuts_are_bound_and_drive_the_state_machine(win):
     app, w = win
     bound = {a.text(): a.shortcut().toString() for a in w.findChildren(type(w.act_start)) if a.shortcut().toString()}
     for text, key in (("Start / Pause / Resume", "Space"), ("Next generation", "N"), ("Stop", "Ctrl+."),
-                      ("Reset", "Ctrl+R"), ("Replay best", "R"), ("Exit replay", "Esc"), ("Speed 1×", "1"),
+                      ("Reset", "Ctrl+R"), ("Replay best", "R"), ("Settings", "Ctrl+,"), ("Speed 1×", "1"),
                       ("Speed 4×", "2"), ("Speed 16×", "3"), ("Speed Turbo", "4")):
         assert bound.get(text) == key, (text, bound.get(text))
+    assert w.esc.key().toString() == "Esc"
     w.panel.set_config(small_cfg(max_generations=50))
     w.speed_buttons[3].click()
     w.act_space.trigger()  # start
@@ -235,3 +238,134 @@ def test_shortcuts_are_bound_and_drive_the_state_machine(win):
     w.act_stop.trigger()
     assert w.state == "finishing"
     assert pump(app, until=lambda: w.state == "finished", timeout=90)
+
+
+# ================================================================ redesign (UI_SPEC §10.5)
+def test_drawer_is_open_in_idle_and_closes_on_start(win):
+    app, w = win
+    assert w.drawer.is_open  # open by default in Idle
+    w.panel.set_config(small_cfg(max_generations=30))
+    w.speed_buttons[3].click()
+    w.btn_primary.click()
+    assert w.state == "running"
+    assert not w.drawer.is_open
+    w.toggle_settings()  # it can be opened in any state
+    assert w.drawer.is_open
+    w.on_escape()  # Esc closes the drawer first
+    assert not w.drawer.is_open
+    w.worker.cancel_final()
+    w.btn_stop.click()
+    assert pump(app, until=lambda: w.state == "finished", timeout=90)
+
+
+def test_locked_fields_are_read_only_but_not_disabled(win):
+    app, w = win
+    w.panel.set_mode("locked")
+    for key, f in w.panel.fields.items():
+        assert f.widget.isEnabled(), key
+        target = f.target
+        if hasattr(target, "isReadOnly"):
+            assert target.isReadOnly(), key
+        else:
+            assert target.locked, key
+    w.panel.set_mode("edit")
+    assert not w.panel.fields["population_size"].widget.isReadOnly()
+
+
+def test_clicking_the_progress_chart_while_paused_replays_that_generation(win):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    app, w = win
+    w.panel.set_config(small_cfg(max_generations=40))
+    w.speed_buttons[3].click()
+    w.btn_primary.click()
+    assert pump(app, until=lambda: len(w.stats) >= 4)
+    assert not w.fitness.clickable  # running: the chart does nothing
+    w.btn_primary.click()  # pause
+    assert w.state == "paused" and w.fitness.clickable and w.hint.isVisibleTo(w)
+    pump(app, 0.5)
+    w.speed_buttons[2].click()
+    fit = w.fitness
+    vb = fit.plot.getPlotItem().vb
+    pos = fit.plot.mapFromScene(vb.mapViewToScene(QPointF(2.0, 0.0)))
+    QTest.mouseClick(fit.plot.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+    assert pump(app, until=lambda: w.state == "replay", timeout=10)
+    assert w._replay_gen == 2 and w.scene.pill.isVisible()
+    assert "generation 2" in w.scene.pill_text.text()
+    w.on_escape()
+    assert w.state == "paused"
+    w.worker.cancel_final()
+    w.btn_stop.click()
+    assert pump(app, until=lambda: w.state == "finished", timeout=90)
+
+
+def test_interrupted_runs_are_detected_on_startup(tmp_path, monkeypatch):
+    import json
+
+    import ga_rocket_lab.ui.runs_tab as rt
+
+    root = tmp_path / "runs"
+    for name, status in (("20260101-100000_dead", "running"), ("20260101-110000_ok", "finished")):
+        d = root / name
+        d.mkdir(parents=True)
+        Config().save(d / "config.json")
+        (d / "summary.json").write_text(json.dumps({"name": name, "status": status, "generations": 3}), encoding="utf-8")
+    monkeypatch.setattr(rt, "runs_dir", lambda: root)
+    app = QApplication.instance() or QApplication([])
+    from ga_rocket_lab.ui.theme import apply_theme
+
+    apply_theme(app)
+    page = rt.RunsPage()
+    by = {r.name: r for r in page.model.rows}
+    assert by["20260101-100000_dead"].status == "interrupted" and by["20260101-100000_dead"].result == "Interrupted"
+    assert by["20260101-110000_ok"].status == "finished"
+    # a live run of this app is not an interrupted one
+    live = rt.row_from_folder(root / "20260101-100000_dead", {root / "20260101-100000_dead"})
+    assert live.status == "running"
+
+
+def test_progress_y_range_is_not_driven_by_worst(win):
+    from ga_rocket_lab.ga.history import GenerationStats
+
+    app, w = win
+
+    def st(g, best, mean, worst):
+        return GenerationStats(g, best, mean, mean, worst, 1.0, best, float("nan"), 1.0, 1.0, 100 * g, 0, 0, 0, 0, 0, 0.2, 1.0)
+
+    w.fitness.set_stats([st(g, 100 + g, 20.0, -5000.0) for g in range(10)])
+    lo, hi = w.fitness.y_range
+    assert lo == -300.0 and -400 < hi < 400  # worst (-5000) is ignored
+    w.fitness.set_stats([st(g, 900.0, 20.0, -5000.0) for g in range(10)])
+    assert w.fitness.y_range[1] > 900.0  # but a very high best does widen it
+    w.fitness.set_stats([])
+    assert w.fitness.y_range == (-300.0, 330.0)
+
+
+def test_no_icons_anywhere(win):
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QAbstractButton
+
+    app, w = win
+    ew = w._ensure_experiment_window()
+    ew.show()
+    for root in (w, ew):
+        for b in root.findChildren(QAbstractButton):
+            assert b.icon().isNull(), (root.windowTitle(), b.text())
+        for a in root.findChildren(QAction):
+            assert a.icon().isNull(), a.text()
+    ew.close()
+
+
+def test_toast_and_escape_priorities(win):
+    app, w = win
+    w.toast("Saved as champion")
+    assert w.toasts.visible_text() == "Saved as champion"
+    w.toast("Something broke", error=True)
+    assert w.toasts.lab.property("error") == "true"
+    w.toasts.timer.setInterval(50)  # shorten the 4 s for the test
+    w.toasts.timer.start()
+    assert pump(app, until=lambda: w.toasts.visible_text() == "", timeout=5)
+    assert w.drawer.is_open
+    w.on_escape()
+    assert not w.drawer.is_open

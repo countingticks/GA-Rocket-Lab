@@ -1,5 +1,6 @@
 {
   "name": "rq2_selection",
+  "question": "Which selection method works best?",
   "base_config": "presets/default.json",
   "runs": 30,
   "budget_mode": "episodes",

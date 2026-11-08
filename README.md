@@ -11,7 +11,7 @@ Systems), topic: **Genetic Algorithms**.
 No GA / evolutionary library is used (no DEAP, PyGAD, neat-python …) and no PyTorch / TensorFlow: the GA
 (`ga_rocket_lab/ga/`) and the MLP (`ga_rocket_lab/nn/mlp.py`) are plain NumPy.
 
-![Training at 1×](docs/screenshots/02_training_1x.png)
+![Training at 1×](docs/screenshots/02_running.png)
 
 ## 1. Install and run
 

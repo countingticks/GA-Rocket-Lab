@@ -1,4 +1,9 @@
-"""Train settings panel (SPEC 6.5): collapsible groups, Basic/Advanced switch, validation, tweak highlighting."""
+"""Settings panel (UI_SPEC §4): the content of the Settings drawer.
+
+Groups separated by hairlines, 120 px labels, borderless spin boxes. Three modes: edit (Idle), tweak (Paused: only
+the tweakable groups, changed values highlighted with the old value struck through) and locked (Running: every field
+is read-only text, not disabled).
+"""
 
 from __future__ import annotations
 
@@ -7,10 +12,8 @@ import random
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
-                               QLineEdit, QMenu, QPushButton, QScrollArea, QSlider, QSpinBox, QToolButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout, QWidget)
 
 from ..config import ALGORITHM_LABELS, ALGORITHMS, Config, is_tweakable
 from ..ga.crossover import CROSSOVER
@@ -19,55 +22,81 @@ from ..ga.selection import SELECTION
 from ..nn.mlp import MLP
 from ..paths import presets_dir
 from . import theme
+from .widgets import CheckBox, Combo, DSpin, Spin, button, divider, label, make_menu
 
 MODE_EDIT, MODE_LOCKED, MODE_TWEAK = "edit", "locked", "tweak"
 
 
-class CollapsibleGroup(QWidget):
-    toggled = Signal(bool)
+class _ClickableRow(QWidget):
+    clicked = Signal()
 
-    def __init__(self, title: str, collapsed: bool = False):
+    def mousePressEvent(self, e) -> None:  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+
+
+class Group(QWidget):
+    """Title + optional meta text; a collapsed group is a single line with a mono summary on the right."""
+
+    toggled = Signal(bool)  # collapsed
+
+    def __init__(self, title: str, collapsed: bool = False, first: bool = False) -> None:
         super().__init__()
         self.title = title
+        self._collapsed = collapsed
+        self._meta = ""
+        self._summary = ""
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 2)
-        lay.setSpacing(2)
-        self.button = QToolButton()
-        self.button.setText(title.replace("&", "&&"))
-        self.button.setCheckable(True)
-        self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.button.setSizePolicy(self.button.sizePolicy().horizontalPolicy(), self.button.sizePolicy().verticalPolicy())
-        self.button.setStyleSheet(
-            f"QToolButton {{ border: none; border-bottom: 1px solid {theme.BORDER}; padding: 4px 2px; "
-            f"font-weight: bold; text-align: left; }}")
-        self.button.setSizePolicy(self.sizePolicy().horizontalPolicy(), self.button.sizePolicy().verticalPolicy())
-        lay.addWidget(self.button)
-        self.note = QLabel("")
-        self.note.setStyleSheet(f"color: {theme.MUTED}; font-size: 9pt;")
-        self.note.hide()
-        lay.addWidget(self.note)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.top = divider()
+        self.top.setVisible(not first)
+        lay.addWidget(self.top)
+        self.header = _ClickableRow()
+        self.header.setCursor(Qt.CursorShape.PointingHandCursor)
+        hl = QHBoxLayout(self.header)
+        hl.setContentsMargins(0, 14, 0, 8)
+        self.title_lab = label(title, "group")
+        self.meta_lab = label("", "meta")
+        hl.addWidget(self.title_lab)
+        hl.addStretch()
+        hl.addWidget(self.meta_lab)
+        lay.addWidget(self.header)
         self.body = QWidget()
-        self.form = QFormLayout(self.body)
-        self.form.setContentsMargins(8, 4, 4, 4)
-        self.form.setHorizontalSpacing(8)
-        self.form.setVerticalSpacing(4)
-        self.form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.rows = QVBoxLayout(self.body)
+        self.rows.setContentsMargins(0, 0, 0, 8)
+        self.rows.setSpacing(8)
         lay.addWidget(self.body)
-        self.button.toggled.connect(self._on_toggle)
-        self.set_collapsed(collapsed)
+        self.header.clicked.connect(lambda: self.set_collapsed(not self._collapsed, user=True))
+        self._apply()
 
-    def _on_toggle(self, open_: bool) -> None:
-        self.body.setVisible(open_)
-        self.button.setText(("▾ " if open_ else "▸ ") + self.title.replace("&", "&&"))
-        self.toggled.emit(not open_)
-
-    def set_collapsed(self, collapsed: bool) -> None:
-        self.button.setChecked(not collapsed)
-        self._on_toggle(not collapsed)
+    def set_collapsed(self, c: bool, user: bool = False) -> None:
+        if c == self._collapsed:
+            return
+        self._collapsed = c
+        self._apply()
+        if user:
+            self.toggled.emit(c)
 
     @property
     def collapsed(self) -> bool:
-        return not self.button.isChecked()
+        return self._collapsed
+
+    def set_meta(self, text: str) -> None:
+        self._meta = text
+        self._apply()
+
+    def set_summary(self, text: str) -> None:
+        self._summary = text
+        self._apply()
+
+    def _apply(self) -> None:
+        self.body.setVisible(not self._collapsed)
+        c = "true" if self._collapsed else "false"
+        theme.set_variant(self.title_lab, "closed", c)
+        theme.set_variant(self.meta_lab, "closed", c)
+        self.meta_lab.setText(self._summary if self._collapsed else self._meta)
+        self.header.layout().setContentsMargins(0, 14, 0, 8 if not self._collapsed else 6)
 
 
 @dataclass
@@ -75,20 +104,24 @@ class Field:
     key: str
     label: QLabel
     widget: QWidget
+    target: QWidget  # the widget that carries the locked / changed properties
     get: Callable[[], Any]
     set: Callable[[Any], None]
-    group: CollapsibleGroup
+    group: Group
+    row: QWidget
     adv: bool = False
     tweak: bool = False
     visible_fn: Callable[["ControlPanel"], bool] | None = None
-    editable: bool = True
+    pair: bool = False
+    was: QLabel | None = None
 
     def set_visible(self, v: bool) -> None:
-        self.group.form.setRowVisible(self.widget, v)
+        if not self.pair:
+            self.row.setVisible(v)
 
 
 class OptionalSpin(QWidget):
-    """Checkbox + spin box; value is None while unchecked."""
+    """Switch + number; the value is None while the switch is off."""
 
     changed = Signal()
 
@@ -96,8 +129,9 @@ class OptionalSpin(QWidget):
         super().__init__()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        self.check = QCheckBox()
-        self.spin: QSpinBox | QDoubleSpinBox = QSpinBox() if is_int else QDoubleSpinBox()
+        lay.setSpacing(10)
+        self.check = CheckBox("switch")
+        self.spin: Spin | DSpin = Spin() if is_int else DSpin()
         if not is_int:
             self.spin.setDecimals(decimals)  # type: ignore[union-attr]
         self.spin.setRange(lo, hi)
@@ -121,9 +155,21 @@ class OptionalSpin(QWidget):
         if v is not None:
             self.spin.setValue(v)
 
-    def setEnabled(self, en: bool) -> None:  # noqa: N802
-        self.check.setEnabled(en)
-        self.spin.setEnabled(en and self.check.isChecked())
+
+def _fmt_for(f: Field, v: Any) -> str:
+    w = f.widget
+    if isinstance(w, OptionalSpin):
+        return "Off" if v is None else w.spin.textFromValue(v) if w.is_int else w.spin.textFromValue(v)
+    if isinstance(w, (Spin, DSpin)):
+        return w.textFromValue(v)
+    if isinstance(w, Combo):
+        i = w.findData(v)
+        return w.itemText(i) if i >= 0 else str(v)
+    if isinstance(w, CheckBox):
+        return "On" if v else "Off"
+    if isinstance(v, (tuple, list)):
+        return ",".join(map(str, v))
+    return str(v)
 
 
 class ControlPanel(QWidget):
@@ -131,28 +177,31 @@ class ControlPanel(QWidget):
     advanced_changed = Signal(bool)
     request_preset = Signal(str)
     request_defaults = Signal()
+    request_save = Signal()
+    request_load = Signal()
+    close_requested = Signal()
 
     def __init__(self) -> None:
         super().__init__()
         self.fields: dict[str, Field] = {}
-        self.groups: dict[str, CollapsibleGroup] = {}
+        self.groups: dict[str, Group] = {}
         self.advanced = False
         self.mode = MODE_EDIT
         self._reference: Config | None = None
         self._extra = Config()  # carries values not editable here (problem.name, problem.dim, version)
         self._loading = False
+        self._locked_all = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(6, 6, 6, 6)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
         head = QHBoxLayout()
-        title = QLabel("SETTINGS")
-        title.setStyleSheet("font-weight: bold;")
-        head.addWidget(title)
+        head.setContentsMargins(20, 14, 14, 4)
+        head.addWidget(label("Settings", "title"))
         head.addStretch()
-        self.adv_check = QCheckBox("Advanced")
-        self.adv_check.setToolTip("Show the advanced settings (schedules, evaluation protocol, network details).")
-        self.adv_check.toggled.connect(self._on_advanced)
-        head.addWidget(self.adv_check)
+        self.close_btn = button("Close", "ghost", small=True)
+        self.close_btn.clicked.connect(self.close_requested.emit)
+        head.addWidget(self.close_btn)
         root.addLayout(head)
 
         scroll = QScrollArea()
@@ -160,117 +209,165 @@ class ControlPanel(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         holder = QWidget()
+        holder.setObjectName("Page")
+        holder.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self.vbox = QVBoxLayout(holder)
-        self.vbox.setContentsMargins(0, 0, 4, 0)
-        self.vbox.setSpacing(2)
+        self.vbox.setContentsMargins(20, 0, 20, 8)
+        self.vbox.setSpacing(0)
         scroll.setWidget(holder)
+        self.scroll = scroll
         root.addWidget(scroll, 1)
 
         self._build()
+        self.locked_line = QWidget()
+        ll = QVBoxLayout(self.locked_line)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setSpacing(0)
+        ll.addWidget(divider())
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 14, 0, 8)
+        t = label("Run, network, environment", "group")
+        theme.set_variant(t, "closed", "true")
+        m = label("locked while training", "meta")
+        theme.set_variant(m, "closed", "true")
+        row.addWidget(t)
+        row.addStretch()
+        row.addWidget(m)
+        ll.addLayout(row)
+        self.vbox.addWidget(self.locked_line)
+        self.error_label = label("", "error", wrap=True)
+        self.error_label.hide()
+        self.vbox.addSpacing(6)
+        self.vbox.addWidget(self.error_label)
         self.vbox.addStretch()
 
-        self.error_label = QLabel("")
-        self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet(f"color: {theme.BAD};")
-        self.error_label.hide()
-        root.addWidget(self.error_label)
-        foot = QHBoxLayout()
-        self.defaults_btn = QPushButton("Restore defaults")
-        self.defaults_btn.clicked.connect(self.request_defaults.emit)
-        self.preset_btn = QPushButton("Load preset ▾")
+        self.foot = QFrame()
+        self.foot.setObjectName("DrawerFoot")
+        self.foot.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        fl = QHBoxLayout(self.foot)
+        fl.setContentsMargins(20, 12, 14, 12)
+        fl.setSpacing(10)
+        self.adv_check = CheckBox("switch")
+        self.adv_check.setToolTip("Show the advanced settings (schedules, evaluation protocol, network details).")
+        self.adv_check.toggled.connect(self._on_advanced)
+        self.adv_label = label("Advanced", "label")
+        self.notice = label("", "notice")
+        self.discard_btn = button("Discard", "ghost", small=True, tip="Put the changed values back")
+        self.discard_btn.clicked.connect(self.discard)
+        self.preset_btn = button("Presets", "ghost", small=True)
         self.preset_btn.clicked.connect(self._show_presets)
-        foot.addWidget(self.defaults_btn)
-        foot.addWidget(self.preset_btn)
-        root.addLayout(foot)
+        for wdg in (self.adv_check, self.adv_label, self.notice):
+            fl.addWidget(wdg)
+        fl.addStretch()
+        fl.addWidget(self.discard_btn)
+        fl.addWidget(self.preset_btn)
+        root.addWidget(self.foot)
 
         self.set_config(Config())
 
     # ---- construction -------------------------------------------------------------------------
-    def _group(self, name: str, collapsed: bool = False) -> CollapsibleGroup:
-        g = CollapsibleGroup(name, collapsed)
+    def _group(self, name: str, collapsed: bool = False) -> Group:
+        g = Group(name, collapsed, first=not self.groups)
         self.groups[name] = g
         self.vbox.addWidget(g)
         return g
 
-    def _add(self, group: CollapsibleGroup, key: str, label: str, widget: QWidget, get, set_, signal, tip: str,
-             adv: bool = False, tweak: bool | None = None, visible_fn=None) -> Field:
-        lab = QLabel(label)
-        lab.setToolTip(tip)
+    def _add(self, group: Group, key: str, lab: str, widget: QWidget, get, set_, signal, tip: str, adv: bool = False,
+             tweak: bool | None = None, visible_fn=None, target: QWidget | None = None,
+             pair_with: Field | None = None) -> Field:
+        l = label(lab, "label")
+        l.setFixedWidth(120)
+        l.setToolTip(tip)
         widget.setToolTip(tip)
-        group.form.addRow(lab, widget)
-        f = Field(key, lab, widget, get, set_, group, adv, is_tweakable(key) if tweak is None else tweak, visible_fn)
+        if pair_with is None:
+            row = QWidget()
+            hl = QHBoxLayout(row)
+            hl.setContentsMargins(0, 0, 0, 0)
+            hl.setSpacing(10)
+            hl.addWidget(l)
+            hl.addWidget(widget, 1)
+            group.rows.addWidget(row)
+            pair = False
+        else:
+            row = pair_with.row
+            pair_with.pair = True
+            row.layout().addSpacing(0)
+            row.layout().addWidget(widget, 1)
+            l.hide()
+            pair = True
+        f = Field(key, l, widget, target or widget, get, set_, group, row, adv,
+                  is_tweakable(key) if tweak is None else tweak, visible_fn, pair)
         self.fields[key] = f
         signal.connect(lambda *_: self._on_edit())
         return f
 
-    def _spin(self, group, key, label, lo, hi, tip, adv=False, step=1, visible_fn=None, decimals=2, is_int=None) -> Field:
+    def _spin(self, group, key, lab, lo, hi, tip, adv=False, step=1, visible_fn=None, decimals=2, is_int=None,
+              suffix: str = "", pair_with: Field | None = None) -> Field:
         is_int = isinstance(step, int) and decimals == 2 and isinstance(lo, int) if is_int is None else is_int
-        w: QSpinBox | QDoubleSpinBox
+        w: Spin | DSpin
         if is_int:
-            w = QSpinBox()
+            w = Spin()
             w.setRange(int(lo), int(hi))
             w.setSingleStep(int(step))
         else:
-            w = QDoubleSpinBox()
+            w = DSpin()
             w.setDecimals(decimals)
             w.setRange(lo, hi)
             w.setSingleStep(step)
-        w.setKeyboardTracking(False)
-        w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        return self._add(group, key, label, w, lambda: (int(w.value()) if is_int else float(w.value())), w.setValue,
-                         w.valueChanged, tip, adv, visible_fn=visible_fn)
+        if suffix:
+            w.setSuffix(suffix)
+        return self._add(group, key, lab, w, lambda: (int(w.value()) if is_int else float(w.value())), w.setValue,
+                         w.valueChanged, tip, adv, visible_fn=visible_fn, pair_with=pair_with)
 
-    def _combo(self, group, key, label, items: list[tuple[str, str]], tip, adv=False) -> Field:
-        w = QComboBox()
+    def _combo(self, group, key, lab, items: list[tuple[str, str]], tip, adv=False) -> Field:
+        w = Combo()
         for k, text in items:
             w.addItem(text, k)
-        return self._add(group, key, label, w, lambda: w.currentData(),
+        return self._add(group, key, lab, w, lambda: w.currentData(),
                          lambda v: w.setCurrentIndex(max(0, w.findData(v))), w.currentIndexChanged, tip, adv)
 
-    def _check(self, group, key, label, tip, adv=False) -> Field:
-        w = QCheckBox()
-        return self._add(group, key, label, w, w.isChecked, lambda v: w.setChecked(bool(v)), w.toggled, tip, adv)
+    def _check(self, group, key, lab, tip, adv=False) -> Field:
+        w = CheckBox("switch")
+        row_w = QWidget()
+        hl = QHBoxLayout(row_w)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.addStretch()
+        hl.addWidget(w)
+        return self._add(group, key, lab, row_w, w.isChecked, lambda v: w.setChecked(bool(v)), w.toggled, tip, adv,
+                         target=w)
 
-    def _opt(self, group, key, label, lo, hi, default, step, decimals, is_int, tip, adv=False) -> Field:
+    def _opt(self, group, key, lab, lo, hi, default, step, decimals, is_int, tip, adv=False) -> Field:
         w = OptionalSpin(lo, hi, default, step, decimals, is_int)
-        return self._add(group, key, label, w, w.value, w.set_value, w.changed, tip, adv)
+        return self._add(group, key, lab, w, w.value, w.set_value, w.changed, tip, adv, target=w.spin)
 
     def _build(self) -> None:
-        g = self._group("Problem")
+        g = self._group("Run")
         self._combo(g, "algorithm", "Algorithm", [(a, ALGORITHM_LABELS[a]) for a in ALGORITHMS],
                     "Genetic Algorithm, or one of the two baselines used to judge it (same evaluation budget).")
-        seed_w = QWidget()
-        sl = QHBoxLayout(seed_w)
-        sl.setContentsMargins(0, 0, 0, 0)
-        self.seed_spin = QSpinBox()
+        pop = self._spin(g, "population_size", "Population", 4, 500, "Number of rockets (individuals) per generation.")
+        self._spin(g, "max_generations", "", 1, 5000, "The run ends after this many generations.", suffix=" gens",
+                   pair_with=pop)
+        self.seed_spin = Spin()
         self.seed_spin.setRange(0, 2_147_483_647)
-        self.seed_spin.setKeyboardTracking(False)
-        dice = QToolButton()
-        dice.setText("🎲")
-        dice.setToolTip("Pick a random seed.")
-        dice.clicked.connect(lambda: self.seed_spin.setValue(random.randint(0, 2_147_483_647)))
-        sl.addWidget(self.seed_spin, 1)
-        sl.addWidget(dice)
-        self.seed_dice = dice
-        self._add(g, "seed", "Seed", seed_w, lambda: int(self.seed_spin.value()), self.seed_spin.setValue,
-                  self.seed_spin.valueChanged, "Random seed: the same configuration and seed reproduce the same run.")
+        self.seed_spin.lineEdit().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.seed_spin.lineEdit().customContextMenuRequested.connect(self._seed_menu)
+        self._add(g, "seed", "Seed", self.seed_spin, lambda: int(self.seed_spin.value()), self.seed_spin.setValue,
+                  self.seed_spin.valueChanged,
+                  "Random seed: the same configuration and seed reproduce the same run. Right-click for a random one.")
         name = QLineEdit()
         name.setPlaceholderText("auto")
+        name.setFixedHeight(34)
         self._add(g, "name", "Run name", name, name.text, name.setText, name.textChanged,
-                  "Optional name for the run; empty means an automatic name from the settings.")
-
-        g = self._group("Population")
-        self._spin(g, "population_size", "Population size", 4, 500, "Number of rockets (individuals) per generation.")
-        self._spin(g, "max_generations", "Max generations", 1, 5000, "The run ends after this many generations.")
+                  "Optional name for the run; empty means an automatic name from the settings.", adv=True)
 
         g = self._group("Selection")
         self._combo(g, "selection.method", "Method", [(k, v.label) for k, v in SELECTION.items()],
                     "How parents are chosen. Higher pressure converges faster but loses diversity.")
-        self._spin(g, "selection.k", "k", 2, 10, SELECTION["tournament"].params[0].tooltip,
+        self._spin(g, "selection.k", "Tournament size", 2, 10, "k — " + SELECTION["tournament"].params[0].tooltip,
                    visible_fn=lambda p: p._val("selection.method") == "tournament")
-        self._spin(g, "selection.s", "s", 1.0, 2.0, SELECTION["rank"].params[0].tooltip, step=0.1, decimals=2,
-                   visible_fn=lambda p: p._val("selection.method") == "rank")
-        self._spin(g, "selection.tau", "τ", 0.1, 0.9, SELECTION["truncation"].params[0].tooltip, step=0.05,
+        self._spin(g, "selection.s", "Pressure", 1.0, 2.0, "s — " + SELECTION["rank"].params[0].tooltip, step=0.1,
+                   decimals=2, visible_fn=lambda p: p._val("selection.method") == "rank")
+        self._spin(g, "selection.tau", "Top share", 0.1, 0.9, "τ — " + SELECTION["truncation"].params[0].tooltip, step=0.05,
                    visible_fn=lambda p: p._val("selection.method") == "truncation")
 
         g = self._group("Crossover")
@@ -278,88 +375,84 @@ class ControlPanel(QWidget):
                     "How two parents are combined into two children.")
         self._spin(g, "crossover.rate", "Rate", 0.0, 1.0, "Probability that a pair of parents is recombined (otherwise copied).",
                    step=0.05, visible_fn=lambda p: p._val("crossover.method") != "none")
-        self._spin(g, "crossover.p_swap", "p_swap", 0.0, 1.0, CROSSOVER["uniform"].params[0].tooltip, step=0.05,
-                   visible_fn=lambda p: p._val("crossover.method") == "uniform")
-        self._spin(g, "crossover.alpha", "α", 0.0, 1.0, CROSSOVER["blx"].params[0].tooltip, step=0.05,
+        self._spin(g, "crossover.p_swap", "Swap chance", 0.0, 1.0, "p_swap — " + CROSSOVER["uniform"].params[0].tooltip,
+                   step=0.05, visible_fn=lambda p: p._val("crossover.method") == "uniform")
+        self._spin(g, "crossover.alpha", "Spread α", 0.0, 1.0, "α — " + CROSSOVER["blx"].params[0].tooltip, step=0.05,
                    visible_fn=lambda p: p._val("crossover.method") == "blx")
-        self._spin(g, "crossover.eta", "η", 1.0, 30.0, CROSSOVER["sbx"].params[0].tooltip, step=1.0,
+        self._spin(g, "crossover.eta", "Sharpness η", 1.0, 30.0, "η — " + CROSSOVER["sbx"].params[0].tooltip, step=1.0,
                    visible_fn=lambda p: p._val("crossover.method") == "sbx")
 
         g = self._group("Mutation")
         self._combo(g, "mutation.method", "Method", [(k, v.label) for k, v in MUTATION.items()],
                     "How children are randomly perturbed after crossover.")
-        self._spin(g, "mutation.rate", "Rate p_m", 0.0, 1.0, MUTATION["gaussian"].params[0].tooltip, step=0.01,
+        self._spin(g, "mutation.rate", "Rate", 0.0, 1.0, "p_m — " + MUTATION["gaussian"].params[0].tooltip, step=0.01,
                    visible_fn=lambda p: p._val("mutation.method") != "none")
-        self._spin(g, "mutation.sigma", "σ", 0.001, 2.0, MUTATION["gaussian"].params[1].tooltip, step=0.01, decimals=3,
-                   visible_fn=lambda p: p._val("mutation.method") == "gaussian")
+        self._spin(g, "mutation.sigma", "Strength σ", 0.001, 2.0, "σ — " + MUTATION["gaussian"].params[1].tooltip, step=0.01,
+                   decimals=3, visible_fn=lambda p: p._val("mutation.method") == "gaussian")
         self._combo(g, "mutation.schedule", "σ schedule", [("constant", "Constant"), ("linear", "Linear"),
                                                           ("exponential", "Exponential")],
                     "How σ changes over the generations: constant, linear decay to σ_min, or exponential decay.", adv=True)
-        self._spin(g, "mutation.sigma_min", "σ_min", 0.0005, 2.0, "Lower bound of σ for the decay schedules.",
+        self._spin(g, "mutation.sigma_min", "σ min", 0.0005, 2.0, "σ_min — lower bound of σ for the decay schedules.",
                    adv=True, step=0.005, decimals=4)
-        self._spin(g, "mutation.gamma", "γ", 0.5, 1.0, "Per-generation decay factor of the exponential schedule.",
+        self._spin(g, "mutation.gamma", "Decay γ", 0.5, 1.0, "γ — per-generation decay factor of the exponential schedule.",
                    adv=True, step=0.005, decimals=3)
-        self._opt(g, "mutation.clip", "Clip genes, w_max", 0.1, 100.0, 5.0, 0.5, 2, False,
+        self._opt(g, "mutation.clip", "Clip genes", 0.1, 100.0, 5.0, 0.5, 2, False,
                   "Limit every weight to [-w_max, w_max] after mutation.", adv=True)
 
-        g = self._group("Elitism & stopping", collapsed=True)
+        g = self._group("Elitism")
         self._spin(g, "elitism", "Elites", 0, 250, "Number of best individuals copied unchanged into the next generation.")
         self._opt(g, "target_fitness", "Target fitness", -1000.0, 1000.0, 200.0, 10.0, 1, False,
-                  "Stop when the validation score reaches this value.")
+                  "Stop when the validation score reaches this value.", adv=True)
         self._opt(g, "stagnation_generations", "Stagnation stop", 5, 1000, 50, 5, 0, True,
                   "Stop when the best-ever score has not improved for this many generations.", adv=True)
 
-        g = self._group("Evaluation", collapsed=True)
-        self._spin(g, "evaluation.episodes_per_eval", "Episodes per eval", 1, 10,
-                   "Terrains per evaluation; fitness is the average. More episodes = less luck, more cost.", adv=True)
-        self._combo(g, "evaluation.seed_policy", "Seed policy", [("per_generation", "Per generation"), ("fixed", "Fixed")],
-                    "Per generation: new terrains each generation. Fixed: the same terrains forever (easier to memorise).",
-                    adv=True)
-        self._spin(g, "evaluation.val_every", "Validate every", 1, 100, "Validate the best individual every N generations.", adv=True)
-        self._spin(g, "evaluation.val_episodes", "Validation episodes", 1, 100, "Fresh terrains used by each validation.", adv=True)
-        self._spin(g, "evaluation.final_episodes", "Final episodes", 10, 500, "Terrains used for the final score.", adv=True)
-
         g = self._group("Network", collapsed=True)
         hid = QLineEdit()
+        hid.setFixedHeight(34)
+        hid.setAlignment(Qt.AlignmentFlag.AlignRight)
+        hid.setProperty("mono", "true")
         self.hidden_edit = hid
         self._add(g, "network.hidden", "Hidden layers", hid, self._get_hidden, lambda v: hid.setText(",".join(map(str, v))),
                   hid.textChanged, "Neurons per hidden layer, e.g. 16 or 16,8 (1-3 layers, 1-64 neurons each).")
+        self.hidden_err = label("", "error", wrap=True)  # the message sits under the row while its border turns red
+        self.hidden_err.hide()
+        g.rows.addWidget(self.hidden_err)
         self._combo(g, "network.activation", "Activation", [("tanh", "tanh"), ("relu", "relu")],
                     "Activation function of the hidden layers.")
         self._spin(g, "network.init_scale", "Init scale", 0.01, 3.0, "Standard deviation of the initial random weights.",
                    adv=True, step=0.05)
-        self.genes_label = QLabel("212")
+        self.genes_label = label("212", "mono")
         self.genes_label.setToolTip("Number of genes (weights and biases) of one individual.")
-        lab = QLabel("Genes")
-        g.form.addRow(lab, self.genes_label)
-        self.genes_row = (lab, self.genes_label)
+        self.genes_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.genes_label.setProperty("tone", "")
+        gl = label("Genes", "label")
+        gl.setFixedWidth(120)
+        row = QWidget()
+        hl = QHBoxLayout(row)
+        hl.setContentsMargins(0, 0, 12, 0)
+        hl.addWidget(gl)
+        hl.addWidget(self.genes_label, 1)
+        g.rows.addWidget(row)
 
         g = self._group("Environment", collapsed=True)
-        grav = QWidget()
-        gl = QHBoxLayout(grav)
-        gl.setContentsMargins(0, 0, 0, 0)
-        self.grav_slider = QSlider(Qt.Orientation.Horizontal)
-        self.grav_slider.setRange(-1199, -1)
-        self.grav_spin = QDoubleSpinBox()
-        self.grav_spin.setRange(-11.99, -0.01)
-        self.grav_spin.setDecimals(2)
-        self.grav_spin.setSingleStep(0.5)
-        self.grav_spin.setKeyboardTracking(False)
-        self.grav_slider.valueChanged.connect(lambda v: self.grav_spin.setValue(v / 100.0))
-        self.grav_spin.valueChanged.connect(lambda v: self.grav_slider.setValue(int(round(v * 100))))
-        gl.addWidget(self.grav_slider, 1)
-        gl.addWidget(self.grav_spin)
-        self._add(g, "problem.gravity", "Gravity", grav, lambda: float(self.grav_spin.value()), self.grav_spin.setValue,
-                  self.grav_spin.valueChanged, "Gravitational acceleration of the moon (default -10).")
+        self._spin(g, "problem.gravity", "Gravity", -11.99, -0.01, "Gravitational acceleration of the moon (default -10).",
+                   step=0.5, decimals=2, is_int=False)
         self._check(g, "problem.enable_wind", "Wind", "Enable wind and turbulence (changes every terrain's flight).")
         self._spin(g, "problem.wind_power", "Wind power", 0.0, 20.0, "Maximum wind force.", step=0.5, decimals=1,
                    visible_fn=lambda p: bool(p._val("problem.enable_wind")))
         self._spin(g, "problem.turbulence_power", "Turbulence", 0.0, 2.0, "Maximum rotational wind force.", step=0.1,
                    decimals=2, visible_fn=lambda p: bool(p._val("problem.enable_wind")))
 
-        for key in ("selection.method", "crossover.method", "mutation.method", "algorithm", "network.hidden",
-                    "problem.enable_wind", "population_size"):
-            self.fields[key].widget  # noqa: B018 - handlers run through _on_edit
+        g = self._group("Evaluation", collapsed=True)
+        self._spin(g, "evaluation.episodes_per_eval", "Terrains per score", 1, 10,
+                   "Terrains per evaluation; fitness is the average. More terrains = less luck, more cost.", adv=True)
+        self._combo(g, "evaluation.seed_policy", "Terrain policy", [("per_generation", "New each generation"), ("fixed", "Fixed")],
+                    "Per generation: new terrains each generation. Fixed: the same terrains forever (easier to memorise).",
+                    adv=True)
+        self._spin(g, "evaluation.val_every", "Validate every", 1, 100, "Validate the best individual every N generations.", adv=True)
+        self._spin(g, "evaluation.val_episodes", "Validation terrains", 1, 100, "Fresh terrains used by each validation.", adv=True)
+        self._spin(g, "evaluation.final_episodes", "Final terrains", 10, 500, "Terrains used for the final score.", adv=True)
+        self.evaluation_group = g
 
     # ---- reading / writing ---------------------------------------------------------------------
     def _val(self, key: str):
@@ -451,51 +544,150 @@ class ControlPanel(QWidget):
         self._refresh()
         self.config_edited.emit()
 
+    def discard(self) -> None:
+        if self._reference is not None:
+            self.set_config(self._reference)
+            self.config_edited.emit()
+
+    def n_changes(self) -> int:
+        if self._reference is None:
+            return 0
+        return len(self._reference.diff(self.config()))
+
+    @staticmethod
+    def _set_lock(f: Field, locked: bool) -> None:
+        w = f.widget
+        t = f.target
+        if isinstance(w, OptionalSpin):
+            w.check.set_locked(locked)
+            w.spin.setReadOnly(locked)
+            w.spin.setAlignment((Qt.AlignmentFlag.AlignLeft if locked else Qt.AlignmentFlag.AlignRight) | Qt.AlignmentFlag.AlignVCenter)
+        elif isinstance(t, CheckBox):
+            t.set_locked(locked)
+        elif isinstance(t, Combo):
+            t.set_locked(locked)
+        elif isinstance(t, (Spin, DSpin)):
+            t.setReadOnly(locked)
+            t.setAlignment((Qt.AlignmentFlag.AlignLeft if locked else Qt.AlignmentFlag.AlignRight) | Qt.AlignmentFlag.AlignVCenter)
+        elif isinstance(t, QLineEdit):
+            t.setReadOnly(locked)
+            if t is not None and t.property("mono") == "true":
+                t.setAlignment((Qt.AlignmentFlag.AlignLeft if locked else Qt.AlignmentFlag.AlignRight))
+        theme.set_variant(t, "locked", "true" if locked else "false")
+
+    def _set_changed(self, f: Field, changed: bool, old: Any = None) -> None:
+        t = f.target
+        theme.set_variant(t, "changed", "true" if changed else "false")
+        if changed:
+            if f.was is None:
+                f.was = QLabel(t)
+                f.was.setObjectName("WasValue")
+                f.was.setTextFormat(Qt.TextFormat.RichText)
+                f.was.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            f.was.setText(f"<s>{_fmt_for(f, old)}</s>")
+            f.was.adjustSize()
+            f.was.move(QPoint(10, max(0, (t.height() - f.was.height()) // 2)))
+            f.was.show()
+        elif f.was is not None:
+            f.was.hide()
+
+    def _summary(self, name: str, cfg: Config) -> str:
+        if name == "Network":
+            return " · ".join(str(n) for n in (8, *cfg.network.hidden, 4))
+        if name == "Environment":
+            pr = cfg.problem
+            parts = [f"Wind {pr.wind_power:.1f}" if pr.enable_wind else "Calm"]
+            if abs(pr.gravity + 10.0) > 1e-9:
+                parts.append(f"g {pr.gravity:.1f}".replace("-", "−"))
+            return " · ".join(parts)
+        if name == "Evaluation":
+            e = cfg.evaluation
+            return f"{e.episodes_per_eval} · {e.val_every} · {e.val_episodes}"
+        return ""
+
     def _refresh(self) -> None:
-        if not hasattr(self, "error_label"):
+        if not hasattr(self, "foot"):
             return
         cfg = self.config()
         p = cfg.population_size
         el = self.fields["elitism"].widget
-        assert isinstance(el, QSpinBox)
+        assert isinstance(el, Spin)
         el.setMaximum(max(0, p // 2))
         self.genes_label.setText(str(MLP.count_genes([8, *self._safe_hidden(), 4])))
         baseline = cfg.algorithm != "ga"
         ref_d = self._reference.to_dict() if self._reference is not None else None
         cur_d = cfg.to_dict()
+        tweak = self.mode == MODE_TWEAK
+        locked_mode = self.mode == MODE_LOCKED
+        n_changed = 0
+        tweak_groups = {"Selection", "Crossover", "Mutation", "Elitism"}
         for key, f in self.fields.items():
             visible = (not f.adv or self.advanced) and (f.visible_fn is None or f.visible_fn(self))
             f.set_visible(visible)
-            enabled = True
-            if self.mode == MODE_LOCKED:
-                enabled = False
-            elif self.mode == MODE_TWEAK:
-                enabled = f.tweak
+            lock = locked_mode or (tweak and not f.tweak)
+            self._set_lock(f, lock)
+            f.label.setEnabled(True)
+            f.widget.setEnabled(True)
             if baseline and (key.startswith(("selection.", "crossover.")) or key == "elitism"):
-                enabled = False
-            f.widget.setEnabled(enabled)
-            f.label.setEnabled(enabled)
-            style = ""
-            if key == "network.hidden" and self.field_errors():
-                style = f"border: 1px solid {theme.BAD};"
-            elif self.mode == MODE_TWEAK and f.tweak and ref_d is not None and enabled:
+                f.widget.setEnabled(False)
+                f.label.setEnabled(False)
+            changed = False
+            if key == "network.hidden":
+                theme.set_variant(f.target, "invalid", "true" if self.field_errors() else "false")
+            if tweak and f.tweak and ref_d is not None:
                 a, b = _dig(cur_d, key), _dig(ref_d, key)
                 if a != b:
-                    style = f"border: 1px solid {theme.WARN};"
-            _style(f.widget, style)
-        self.seed_dice.setEnabled(self.mode == MODE_EDIT)
-        self.genes_row[0].setVisible(True)
-        for name in ("Selection", "Crossover"):
-            g = self.groups[name]
-            g.note.setText("Not used by Hill Climbing / Random Search" if baseline else "")
-            g.note.setVisible(baseline)
-        self.groups["Elitism & stopping"].note.setText("Elites are not used by Hill Climbing / Random Search" if baseline else "")
-        self.groups["Elitism & stopping"].note.setVisible(baseline)
-        errs = self.errors()
+                    changed = True
+                    n_changed += 1
+                    self._set_changed(f, True, b if not isinstance(b, list) else tuple(b))
+            if not changed:
+                self._set_changed(f, False)
+        for name, g in self.groups.items():
+            if tweak:
+                g.setVisible(name in tweak_groups)
+                g.set_collapsed(False)
+            else:
+                g.setVisible(True)
+            summary = self._summary(name, cfg)
+            g.set_summary(summary)
+            meta = ""
+            if locked_mode:
+                meta = "Locked while training" if self.mode_note == "training" else "Locked for this run"
+            elif tweak and name == "Selection":
+                meta = "Editable while paused"
+            elif baseline and name in ("Selection", "Crossover", "Elitism"):
+                meta = "Not used by this algorithm"
+            g.set_meta(meta)
+            if tweak:
+                g.set_collapsed(False)
+        self.groups["Evaluation"].setVisible(self.advanced and not tweak)
+        first = True
+        for g in self.groups.values():
+            if g.isVisibleTo(self):
+                g.top.setVisible(not first)
+                first = False
+        self.locked_line.setVisible(tweak)
+        field_errs = self.field_errors()
+        self.hidden_err.setText("\n".join(field_errs))
+        self.hidden_err.setVisible(bool(field_errs))
+        if field_errs and self.mode == MODE_EDIT:
+            self.groups["Network"].set_collapsed(False)
+        errs = [e for e in self.errors() if e not in field_errs]
         self.error_label.setText("\n".join(errs))
-        self.error_label.setVisible(bool(errs))
-        self.defaults_btn.setEnabled(self.mode == MODE_EDIT)
-        self.preset_btn.setEnabled(self.mode == MODE_EDIT)
+        self.error_label.setVisible(bool(errs) and self.mode == MODE_EDIT)
+        # footer
+        edit = self.mode == MODE_EDIT
+        self.adv_check.setVisible(edit)
+        self.adv_label.setVisible(edit)
+        self.preset_btn.setVisible(edit)
+        self.notice.setVisible(tweak and n_changed > 0)
+        self.discard_btn.setVisible(tweak and n_changed > 0)
+        self.notice.setText(f"{n_changed} change{'s' if n_changed != 1 else ''} apply when you resume")
+        self.foot.setVisible(edit or (tweak and n_changed > 0))
+        self._n_changed = n_changed
+
+    mode_note = "training"  # set by the main window: "training" or "finished"
+    _n_changed = 0
 
     def _safe_hidden(self) -> tuple[int, ...]:
         try:
@@ -517,9 +709,17 @@ class ControlPanel(QWidget):
             if name in self.groups:
                 self.groups[name].set_collapsed(bool(c))
 
+    def _seed_menu(self, pos) -> None:
+        m = make_menu(self)
+        a = m.addAction("Randomize")
+        a.setEnabled(self.mode == MODE_EDIT)
+        if m.exec(self.seed_spin.lineEdit().mapToGlobal(pos)) is a:
+            self.seed_spin.setValue(random.randint(0, 2_147_483_647))
+
     def _show_presets(self) -> None:
-        menu = QMenu(self)
-        for p in sorted(presets_dir().glob("*.json")):
+        menu = make_menu(self)
+        files = sorted(presets_dir().glob("*.json")) + sorted((presets_dir() / "train").glob("*.json"))
+        for p in files:
             try:
                 d = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
@@ -529,16 +729,14 @@ class ControlPanel(QWidget):
                 a.triggered.connect(lambda _=False, path=str(p): self.request_preset.emit(path))
         if menu.isEmpty():
             menu.addAction("(no presets)").setEnabled(False)
-        menu.exec(self.preset_btn.mapToGlobal(self.preset_btn.rect().bottomLeft()))
+        menu.addSeparator()
+        menu.addAction("Restore defaults", self.request_defaults.emit)
+        menu.addAction("Save current as…", self.request_save.emit)
+        menu.addAction("Load from file…", self.request_load.emit)
+        menu.exec(self.preset_btn.mapToGlobal(self.preset_btn.rect().topRight() - QPoint(menu.sizeHint().width(), menu.sizeHint().height())))
 
 
 def _dig(d: dict, key: str):
     for p in key.split("."):
         d = d[p]
     return d
-
-
-def _style(w: QWidget, css: str) -> None:
-    if w.property("_css") != css:
-        w.setProperty("_css", css)
-        w.setStyleSheet(css and f"{type(w).__name__} {{ {css} }}")

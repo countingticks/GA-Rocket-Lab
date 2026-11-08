@@ -1,5 +1,6 @@
 {
   "name": "rq1_baselines",
+  "question": "Does the genetic algorithm beat hill climbing and random search?",
   "base_config": "presets/default.json",
   "runs": 30,
   "budget_mode": "episodes",

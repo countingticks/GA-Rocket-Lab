@@ -1,5 +1,6 @@
 {
   "name": "rq4_mutation",
+  "question": "How strong should mutation be?",
   "base_config": "presets/default.json",
   "runs": 30,
   "budget_mode": "episodes",

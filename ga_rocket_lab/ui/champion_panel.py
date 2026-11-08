@@ -1,26 +1,72 @@
-"""Champion panel (SPEC 8.3): champion list, episode options, weather and per-weather results."""
+"""Champion mode side column (UI_SPEC §6): the Champions card and the Weather card."""
 
 from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QListWidget,
-                               QListWidgetItem, QMessageBox, QPushButton, QSlider, QSpinBox, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QVBoxLayout, QWidget)
 
 from ..champion import Champion, load_champion
 from ..paths import champions_dir
 from . import theme
+from .widgets import Card, CheckBox, DSpin, ElideLabel, Slider, button, label, make_menu
 
 MAX_CHAMPIONS = 6
 
 
-def _swatch(color: str | None) -> QIcon:
-    pm = QPixmap(14, 14)
-    pm.fill(QColor(color) if color else QColor(theme.BORDER))
-    return QIcon(pm)
+class Dot(QWidget):
+    def __init__(self, color: str = theme.INK_4) -> None:
+        super().__init__()
+        self.color = color
+        self.setFixedSize(10, 10)
+
+    def set_color(self, color: str) -> None:
+        self.color = color
+        self.update()
+
+    def paintEvent(self, _e) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(theme.qc(self.color))
+        p.drawEllipse(QRectF(0, 0, 10, 10))
+        p.end()
+
+
+class ChampionRow(QFrame):
+    clicked = Signal(object)
+    context = Signal(object, object)  # row, global pos
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("ChampRow")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setFixedHeight(40)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 0, 12, 0)
+        lay.setSpacing(12)
+        self.check = CheckBox("box")
+        self.dot = Dot()
+        self.name = ElideLabel()
+        self.count = QLabel()
+        self.count.setProperty("role", "mono")
+        self.count.setTextFormat(Qt.TextFormat.RichText)
+        self.count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        lay.addWidget(self.check)
+        lay.addWidget(self.dot)
+        lay.addWidget(self.name, 1)
+        lay.addWidget(self.count)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(lambda pos: self.context.emit(self, self.mapToGlobal(pos)))
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self)
+
+    def set_selected(self, on: bool) -> None:
+        theme.set_variant(self, "selected", "true" if on else "false")
 
 
 class ChampionPanel(QWidget):
@@ -30,194 +76,255 @@ class ChampionPanel(QWidget):
     new_terrain_changed = Signal(bool)
     counters_reset = Signal()
     request_add_best = Signal()
+    message = Signal(str, bool)  # toast text, is_error
 
     def __init__(self) -> None:
         super().__init__()
         self.champions: list[Champion] = []
-        self.results: dict[int, list[float]] = {}  # champion index -> [episodes, landed, score_sum]
+        self.rows: list[ChampionRow] = []
+        self.results: dict[int, list[float]] = {}  # checked position -> [episodes, landed, score_sum]
         self._applied_weather: dict | None = None
         self._loading = False
+        self.selected = -1
+        self.crowd_n = 49
         root = QVBoxLayout(self)
-        root.setContentsMargins(6, 6, 6, 6)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(16)
 
-        def head(text: str) -> QLabel:
-            lab = QLabel(text)
-            lab.setStyleSheet("font-weight: bold;")
-            return lab
+        # ---- champions card
+        self.card_champs = Card()
+        cl = QVBoxLayout(self.card_champs)
+        cl.setContentsMargins(8, 18, 8, 16)
+        cl.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(12, 0, 12, 6)
+        head.addWidget(label("Champions", "sub"))
+        head.addStretch()
+        head.addWidget(label("Landed", "sub"))
+        cl.addLayout(head)
+        self.list_box = QVBoxLayout()
+        self.list_box.setSpacing(0)
+        cl.addLayout(self.list_box)
+        self.empty = label("No champions yet. Add one from a file or from your current run.", "empty", wrap=True)
+        self.empty.setContentsMargins(12, 8, 12, 8)
+        cl.addWidget(self.empty)
+        btns = QHBoxLayout()
+        btns.setContentsMargins(12, 12, 12, 0)
+        btns.setSpacing(8)
+        self.btn_add = button("Add", small=True)
+        self.btn_reset = button("Reset counts", "ghost", small=True)
+        btns.addWidget(self.btn_add)
+        btns.addWidget(self.btn_reset)
+        btns.addStretch()
+        cl.addLayout(btns)
+        root.addWidget(self.card_champs)
+        self.btn_add.clicked.connect(self._add_menu)
+        self.btn_reset.clicked.connect(self._reset)
 
-        root.addWidget(head("CHAMPIONS"))
-        self.list = QListWidget()
-        self.list.setMinimumHeight(110)
-        self.list.setToolTip("Tick up to 6 champions to fly them together. Double-click a name to rename it.")
-        self.list.itemChanged.connect(self._on_item_changed)
-        self.list.itemDoubleClicked.connect(self._rename)
-        root.addWidget(self.list, 1)
-        row = QHBoxLayout()
-        self.btn_add = QPushButton("Add from file…")
-        self.btn_add_best = QPushButton("Add best of current run")
-        self.btn_add_best.setToolTip("Adds the best-validated individual of the current (paused or finished) run.")
-        row.addWidget(self.btn_add)
-        row.addWidget(self.btn_add_best)
-        root.addLayout(row)
-        row = QHBoxLayout()
-        self.btn_remove = QPushButton("Remove")
-        self.btn_remove.setToolTip("Remove from the list (the file is not deleted).")
-        self.btn_save = QPushButton("Save as…")
-        row.addWidget(self.btn_remove)
-        row.addWidget(self.btn_save)
-        root.addLayout(row)
-        self.btn_add.clicked.connect(self._add_file)
-        self.btn_add_best.clicked.connect(self.request_add_best.emit)
-        self.btn_remove.clicked.connect(self._remove)
-        self.btn_save.clicked.connect(self._save_as)
-
-        root.addWidget(head("EPISODES"))
-        r = QHBoxLayout()
-        self.new_terrain = QCheckBox("New terrain every episode")
-        self.new_terrain.setChecked(True)
-        self.new_terrain.setToolTip("A fresh random terrain for every episode; off repeats the same one.")
-        self.episode_label = QLabel("Episode #0")
-        self.episode_label.setStyleSheet(f"color: {theme.MUTED};")
-        r.addWidget(self.new_terrain, 1)
-        r.addWidget(self.episode_label)
-        root.addLayout(r)
-        r = QHBoxLayout()
-        self.crowd_check = QCheckBox("Crowd from generation 0")
-        self.crowd_check.setChecked(True)
-        self.crowd_check.setToolTip("Random untrained rockets flying alongside the champions, to show the contrast.")
-        self.crowd_spin = QSpinBox()
-        self.crowd_spin.setRange(0, 100)
-        self.crowd_spin.setValue(49)
-        r.addWidget(self.crowd_check, 1)
-        r.addWidget(self.crowd_spin)
-        root.addLayout(r)
-        self.btn_reset = QPushButton("Reset counters")
-        root.addWidget(self.btn_reset)
-
-        r = QHBoxLayout()
-        r.addWidget(head("WEATHER"))
-        self.pending_label = QLabel("Applies on next episode")
-        self.pending_label.setStyleSheet(f"color: {theme.WARN};")
-        self.pending_label.hide()
-        r.addStretch()
-        r.addWidget(self.pending_label)
-        root.addLayout(r)
-        r = QHBoxLayout()
-        r.addWidget(QLabel("Gravity"))
-        self.grav_spin = QDoubleSpinBox()
-        self.grav_spin.setRange(-11.99, -0.01)
-        self.grav_spin.setSingleStep(0.5)
-        self.grav_spin.setValue(-10.0)
-        self.grav_slider = QSlider(Qt.Orientation.Horizontal)
+        # ---- weather card
+        self.card_weather = Card()
+        wl = QVBoxLayout(self.card_weather)
+        wl.setContentsMargins(20, 18, 20, 18)
+        wl.setSpacing(8)
+        wl.addWidget(label("Weather", "sub"))
+        wl.addSpacing(4)
+        self.grav_slider = Slider()
         self.grav_slider.setRange(-1199, -1)
         self.grav_slider.setValue(-1000)
+        self.grav_spin = DSpin()
+        self.grav_spin.setRange(-11.99, -0.01)
+        self.grav_spin.setSingleStep(0.5)
+        self.grav_spin.setDecimals(2)
+        self.grav_spin.setValue(-10.0)
+        self.grav_spin.setFixedWidth(76)
         self.grav_slider.valueChanged.connect(lambda v: self.grav_spin.setValue(v / 100.0))
         self.grav_spin.valueChanged.connect(lambda v: self.grav_slider.setValue(int(round(v * 100))))
-        r.addWidget(self.grav_spin)
-        r.addWidget(self.grav_slider, 1)
-        root.addLayout(r)
-        r = QHBoxLayout()
-        self.wind_check = QCheckBox("Wind")
-        self.wind_power = QDoubleSpinBox()
+        grow = QHBoxLayout()
+        grow.setSpacing(10)
+        grow.addWidget(self.grav_slider, 1)
+        grow.addWidget(self.grav_spin)
+        wl.addLayout(self._row("Gravity", grow))
+        self.wind_check = CheckBox("switch")
+        self.wind_power = DSpin()
         self.wind_power.setRange(0, 20)
         self.wind_power.setValue(15.0)
+        self.wind_power.setDecimals(1)
         self.wind_power.setSingleStep(0.5)
-        self.turb = QDoubleSpinBox()
+        self.turb = DSpin()
         self.turb.setRange(0, 2)
         self.turb.setValue(1.5)
+        self.turb.setDecimals(2)
         self.turb.setSingleStep(0.1)
-        r.addWidget(self.wind_check)
-        r.addWidget(QLabel("power"))
-        r.addWidget(self.wind_power)
-        r.addWidget(QLabel("turbulence"))
-        r.addWidget(self.turb)
-        root.addLayout(r)
-        self.btn_apply = QPushButton("Apply now")
-        self.btn_apply.setToolTip("End the current episode and start a new one with the new weather.")
-        root.addWidget(self.btn_apply)
-
-        root.addWidget(head("RESULTS (this weather)"))
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Champion", "Landed", "Mean score"])
-        self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setMinimumHeight(110)
-        root.addWidget(self.table, 1)
+        self.new_terrain = CheckBox("switch")
+        self.new_terrain.setChecked(True)
+        self.new_terrain.setToolTip("A fresh random terrain for every landing; off repeats the same one.")
+        self.crowd_check = CheckBox("switch")
+        self.crowd_check.setChecked(True)
+        self.crowd_check.setToolTip("Random untrained rockets flying alongside the champions, to show the contrast.")
+        self.wind_check.setToolTip("Enable wind and turbulence.")
+        wl.addLayout(self._row("Wind", self._right(self.wind_check)))
+        wl.addLayout(self._row("Wind power", self._fill(self.wind_power)))
+        wl.addLayout(self._row("Turbulence", self._fill(self.turb)))
+        wl.addLayout(self._row("New terrain", self._right(self.new_terrain)))
+        wl.addLayout(self._row("Random crowd", self._right(self.crowd_check)))
+        wl.addStretch()
+        foot = QHBoxLayout()
+        self.pending_label = label("Applies on the next landing", "notice")
+        self.pending_label.hide()
+        self.btn_apply = button("Apply now", small=True, tip="End the current landing and start a new one with the new weather.")
+        foot.addWidget(self.pending_label)
+        foot.addStretch()
+        foot.addWidget(self.btn_apply)
+        wl.addLayout(foot)
+        root.addWidget(self.card_weather, 1)
 
         self.crowd_check.toggled.connect(lambda *_: self._emit_selection())
-        self.crowd_spin.valueChanged.connect(lambda *_: self._emit_selection())
         self.new_terrain.toggled.connect(self.new_terrain_changed.emit)
-        self.btn_reset.clicked.connect(self._reset)
         self.btn_apply.clicked.connect(self._apply_now)
         for w in (self.grav_spin, self.wind_power, self.turb):
             w.valueChanged.connect(lambda *_: self._weather_edited())
         self.wind_check.toggled.connect(lambda *_: self._weather_edited())
-        self._update_buttons()
+        self._refresh_empty()
+        self._weather_edited(silent=True)
+
+    @staticmethod
+    def _row(text: str, content) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        lab = label(text, "label")
+        lab.setFixedWidth(110)
+        row.addWidget(lab)
+        row.addLayout(content, 1)
+        return row
+
+    @staticmethod
+    def _right(w: QWidget) -> QHBoxLayout:
+        l = QHBoxLayout()
+        l.addStretch()
+        l.addWidget(w)
+        return l
+
+    @staticmethod
+    def _fill(w: QWidget) -> QHBoxLayout:
+        l = QHBoxLayout()
+        l.addWidget(w)
+        return l
 
     # ---- champions ----------------------------------------------------------------------------------
+    def _make_row(self, c: Champion, on: bool) -> ChampionRow:
+        r = ChampionRow()
+        r.check.setChecked(on)
+        r.check.toggled.connect(lambda _on, row=r: self._on_check(row))
+        r.clicked.connect(self._select)
+        r.context.connect(self._row_menu)
+        self.list_box.addWidget(r)
+        return r
+
     def set_champions(self, champs: list[Champion], checked_paths: set[str] | None = None) -> None:
         self._loading = True
+        for r in self.rows:
+            r.setParent(None)
+            r.deleteLater()
+        self.rows = []
         self.champions = list(champs)
-        self.list.clear()
         for i, c in enumerate(self.champions):
-            it = QListWidgetItem()
             on = (str(c.path) in checked_paths) if checked_paths is not None else i < 1
-            it.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
-            self.list.addItem(it)
+            self.rows.append(self._make_row(c, on))
         self._loading = False
+        self.selected = 0 if self.rows else -1
         self._refresh_items()
-        self._update_buttons()
         self.selection_changed.emit()
 
     def add_champion(self, champ: Champion, checked: bool = True) -> None:
         self._loading = True
         self.champions.append(champ)
-        it = QListWidgetItem()
-        n_checked = len(self.checked_indices())
-        it.setCheckState(Qt.CheckState.Checked if checked and n_checked < MAX_CHAMPIONS else Qt.CheckState.Unchecked)
-        self.list.addItem(it)
+        on = checked and len(self.checked_indices()) < MAX_CHAMPIONS
+        self.rows.append(self._make_row(champ, on))
         self._loading = False
         self._refresh_items()
-        self._update_buttons()
         self.selection_changed.emit()
 
     def checked_indices(self) -> list[int]:
-        return [i for i in range(self.list.count()) if self.list.item(i).checkState() == Qt.CheckState.Checked]
+        return [i for i, r in enumerate(self.rows) if r.check.isChecked()]
 
     def checked_champions(self) -> list[Champion]:
         return [self.champions[i] for i in self.checked_indices()]
 
     def color_of(self, list_index: int) -> str | None:
         idx = self.checked_indices()
-        return theme.SERIES_COLORS[idx.index(list_index) % len(theme.SERIES_COLORS)] if list_index in idx else None
+        return theme.SERIES[idx.index(list_index) % len(theme.SERIES)] if list_index in idx else None
+
+    def _refresh_empty(self) -> None:
+        self.empty.setVisible(not self.rows)
 
     def _refresh_items(self) -> None:
-        self._loading = True
-        for i, c in enumerate(self.champions):
-            it = self.list.item(i)
+        self._refresh_empty()
+        idx = self.checked_indices()
+        for i, (c, r) in enumerate(zip(self.champions, self.rows)):
+            col = self.color_of(i)
+            r.name.set_full(c.name)
+            r.dot.set_color(col or theme.INK_4)
+            r.check.set_fill(col)
+            r.set_selected(i == self.selected)
             v = c.val_score
-            it.setText(f"{c.name}" + (f"   val {v:.1f}" if v is not None else ""))
-            it.setIcon(_swatch(self.color_of(i)))
-            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-        self._loading = False
+            r.setToolTip("" if v is None else f"Validation score when it was saved: {v:.1f}")
+            if i in idx:
+                k = idx.index(i)
+                n, landed, tot = self.results.get(k, [0, 0, 0.0])
+                if n:
+                    r.count.setText(f'{int(landed)}<span style="color:{theme.INK_4}"> / {int(n)}</span>')
+                    r.setToolTip(f"Mean score {tot / n:.1f} over {int(n)} landings")
+                else:
+                    r.count.setText(f'<span style="color:{theme.INK_4}">—</span>')
+            else:
+                r.count.setText(f'<span style="color:{theme.INK_4}">off</span>')
 
-    def _on_item_changed(self, item: QListWidgetItem) -> None:
+    def _select(self, row: ChampionRow) -> None:
+        self.selected = self.rows.index(row)
+        self._refresh_items()
+
+    def _on_check(self, row: ChampionRow) -> None:
         if self._loading:
             return
         if len(self.checked_indices()) > MAX_CHAMPIONS:
             self._loading = True
-            item.setCheckState(Qt.CheckState.Unchecked)
+            row.check.setChecked(False)
             self._loading = False
-            QMessageBox.information(self, "Champions", f"At most {MAX_CHAMPIONS} champions can fly together.")
+            self.message.emit(f"At most {MAX_CHAMPIONS} champions can fly together.", False)
             return
-        self._refresh_items()
         self._emit_selection()
 
     def _emit_selection(self) -> None:
         self.results.clear()
-        self._refresh_results()
+        self._refresh_items()
         self.selection_changed.emit()
+
+    def _row_menu(self, row: ChampionRow, pos) -> None:
+        i = self.rows.index(row)
+        self.selected = i
+        self._refresh_items()
+        m = make_menu(self)
+        a_ren = m.addAction("Rename")
+        a_save = m.addAction("Save as…")
+        m.addSeparator()
+        a_rm = m.addAction("Remove from list")
+        act = m.exec(pos)
+        if act is a_ren:
+            self._rename(i)
+        elif act is a_save:
+            self._save_as(i)
+        elif act is a_rm:
+            self._remove(i)
+
+    def _add_menu(self) -> None:
+        m = make_menu(self)
+        a_file = m.addAction("From file…")
+        a_best = m.addAction("Current best")
+        act = m.exec(self.btn_add.mapToGlobal(self.btn_add.rect().bottomLeft()))
+        if act is a_file:
+            self._add_file()
+        elif act is a_best:
+            self.request_add_best.emit()
 
     def _add_file(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(self, "Add champion", str(champions_dir()), "Champion (*.json)")
@@ -225,33 +332,27 @@ class ChampionPanel(QWidget):
             try:
                 self.add_champion(load_champion(p))
             except Exception as exc:
-                QMessageBox.warning(self, "Champion", f"Could not load {p}: {exc}")
+                self.message.emit(f"Could not load {p}: {exc}", True)
 
-    def _current_index(self) -> int:
-        return self.list.currentRow()
-
-    def _remove(self) -> None:
-        i = self._current_index()
-        if i < 0:
+    def _remove(self, i: int) -> None:
+        if not 0 <= i < len(self.champions):
             return
         self.champions.pop(i)
-        self.list.takeItem(i)
-        self._refresh_items()
-        self._update_buttons()
+        r = self.rows.pop(i)
+        r.setParent(None)
+        r.deleteLater()
+        self.selected = min(self.selected, len(self.rows) - 1)
         self._emit_selection()
 
-    def _save_as(self) -> None:
-        i = self._current_index()
-        if i < 0:
-            return
+    def _save_as(self, i: int) -> None:
         c = self.champions[i]
         slug = re.sub(r"[^A-Za-z0-9._-]+", "_", c.name)
         path, _ = QFileDialog.getSaveFileName(self, "Save champion", str(champions_dir() / f"{slug}.json"), "Champion (*.json)")
         if path:
             c.save(path)
+            self.message.emit("Saved as champion", False)
 
-    def _rename(self, item: QListWidgetItem) -> None:
-        i = self.list.row(item)
+    def _rename(self, i: int) -> None:
         c = self.champions[i]
         name, ok = QInputDialog.getText(self, "Rename champion", "Name:", text=c.name)
         if ok and name.strip():
@@ -262,12 +363,6 @@ class ChampionPanel(QWidget):
                 except OSError:
                     pass
             self._refresh_items()
-            self._refresh_results()
-
-    def _update_buttons(self) -> None:
-        has = self.list.count() > 0
-        self.btn_remove.setEnabled(has)
-        self.btn_save.setEnabled(has)
 
     # ---- weather -------------------------------------------------------------------------------------
     def weather(self) -> dict:
@@ -289,15 +384,20 @@ class ChampionPanel(QWidget):
         self.turb.setEnabled(en)
         if self._loading:
             return
-        self.pending_label.setVisible(self._applied_weather is not None and self.weather() != self._applied_weather)
+        w = self.weather()
+        a = self._applied_weather
+        self.pending_label.setVisible(a is not None and w != a)
+        for key, spin in (("gravity", self.grav_spin), ("wind_power", self.wind_power), ("turbulence_power", self.turb)):
+            theme.set_variant(spin, "changed", "true" if a is not None and w[key] != a[key] else "false")
         if not silent:
-            self.weather_changed.emit(self.weather())
+            self.weather_changed.emit(w)
 
     def mark_weather_applied(self, changed: bool) -> None:
         if changed:
             self.results.clear()
-            self._refresh_results()
+            self._refresh_items()
         self._applied_weather = self.weather()
+        self._weather_edited(silent=True)
         self.pending_label.hide()
 
     def _apply_now(self) -> None:
@@ -306,7 +406,7 @@ class ChampionPanel(QWidget):
 
     # ---- results ---------------------------------------------------------------------------------------
     def set_episode(self, n: int) -> None:
-        self.episode_label.setText(f"Episode #{n}")
+        pass
 
     def add_results(self, res: list[tuple[bool, float]]) -> None:
         for k, (landed, score) in enumerate(res):
@@ -314,35 +414,24 @@ class ChampionPanel(QWidget):
             r[0] += 1
             r[1] += 1 if landed else 0
             r[2] += score
-        self._refresh_results()
+        self._refresh_items()
 
     def _reset(self) -> None:
         self.results.clear()
-        self._refresh_results()
+        self._refresh_items()
         self.counters_reset.emit()
 
+    def refresh_results(self) -> None:
+        self._refresh_items()
+
     def result_rows(self) -> list[tuple[str, str, int, int, float]]:
-        """(name, colour, episodes, landed, mean score) per checked champion."""
+        """(name, colour, landings, landed, mean score) per checked champion."""
         rows = []
         for k, ci in enumerate(self.checked_indices()):
             n, landed, tot = self.results.get(k, [0, 0, 0.0])
-            rows.append((self.champions[ci].name, self.color_of(ci) or theme.TEXT, int(n), int(landed),
+            rows.append((self.champions[ci].name, self.color_of(ci) or theme.INK, int(n), int(landed),
                          tot / n if n else float("nan")))
         return rows
 
-    def _refresh_results(self) -> None:
-        rows = self.result_rows()
-        self.table.setRowCount(len(rows))
-        for r, (name, color, n, landed, mean) in enumerate(rows):
-            it = QTableWidgetItem(f"■ {name}")
-            it.setForeground(QColor(color))
-            self.table.setItem(r, 0, it)
-            self.table.setItem(r, 1, QTableWidgetItem(f"{landed}/{n}"))
-            self.table.setItem(r, 2, QTableWidgetItem("–" if n == 0 else f"{mean:.1f}"))
-
-    # ---- enable/disable ------------------------------------------------------------------------------------
-    def set_enabled_for_run(self, running: bool) -> None:
-        pass
-
     def crowd_count(self) -> int:
-        return self.crowd_spin.value() if self.crowd_check.isChecked() else 0
+        return self.crowd_n if self.crowd_check.isChecked() else 0

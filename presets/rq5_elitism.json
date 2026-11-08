@@ -1,5 +1,6 @@
 {
   "name": "rq5_elitism",
+  "question": "How many elites are best?",
   "base_config": "presets/default.json",
   "runs": 30,
   "budget_mode": "episodes",

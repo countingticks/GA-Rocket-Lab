@@ -1,5 +1,6 @@
 {
   "name": "rqfast_rastrigin",
+  "question": "Which operator matters more on a simple benchmark?",
   "base_config": "presets/rastrigin.json",
   "base_overrides": {
     "problem.dim": 30,

@@ -1,5 +1,6 @@
 {
   "name": "rq6_generalization",
+  "question": "Does training on fixed terrains generalize?",
   "base_config": "presets/default.json",
   "runs": 30,
   "budget_mode": "episodes",
