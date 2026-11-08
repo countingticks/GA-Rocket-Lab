@@ -93,12 +93,14 @@ class VariantSummary:
     success_rate: float | None
     mean_episodes_to_solve: float | None
     mean_time_s: float
+    on_pad_rate: float | None = None  # mean over runs of the final on-pad rate (None when not recorded)
 
 
 def summarize_variant(name: str, results: list[dict]) -> VariantSummary:
     scores = np.array([r["final_score"] for r in results if r.get("final_score") is not None], dtype=float)
     solved = [r for r in results if r.get("solved")]
     have_solved_flag = any(r.get("solved") is not None for r in results)
+    pads = [r["on_pad_rate"] for r in results if r.get("on_pad_rate") is not None]
     ets = [r["episodes_to_solve"] for r in solved if r.get("episodes_to_solve") is not None]
     return VariantSummary(
         name=name, runs=len(results),
@@ -109,6 +111,7 @@ def summarize_variant(name: str, results: list[dict]) -> VariantSummary:
         success_rate=(len(solved) / len(results)) if have_solved_flag and results else None,
         mean_episodes_to_solve=float(np.mean(ets)) if ets else None,
         mean_time_s=float(np.mean([r.get("time_s", 0.0) for r in results])) if results else math.nan,
+        on_pad_rate=float(np.mean(pads)) if pads else None,
     )
 
 

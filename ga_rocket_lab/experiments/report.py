@@ -163,10 +163,11 @@ def _f(v: float | None, fmt: str = "{:.1f}") -> str:
 def summary_rows(a: Analysis) -> list[list[str]]:
     return [[s.name, str(s.runs), f"{_f(s.mean)} ± {_f(s.std)}", _f(s.median), _f(s.min), _f(s.max),
              "–" if s.success_rate is None else f"{100 * s.success_rate:.0f}%",
-             _f(s.mean_episodes_to_solve, "{:.0f}"), _f(s.mean_time_s, "{:.0f} s")] for s in a.summaries]
+             _f(s.mean_episodes_to_solve, "{:.0f}"), _f(s.mean_time_s, "{:.0f} s"),
+             "–" if s.on_pad_rate is None else f"{100 * s.on_pad_rate:.0f}%"] for s in a.summaries]
 
 
-SUMMARY_HEADER = ["Variant", "Runs", "Mean ± std", "Median", "Min", "Max", "Success rate", "Episodes to solve", "Mean time"]
+SUMMARY_HEADER = ["Variant", "Runs", "Mean ± std", "Median", "Min", "Max", "Success rate", "Episodes to solve", "Mean time", "On pad"]
 TEST_HEADER = ["A", "B", "U", "p (Holm)", "Cliff's δ", "Verdict"]
 
 

@@ -172,6 +172,18 @@ def _fmt_for(f: Field, v: Any) -> str:
     return str(v)
 
 
+def fitness_formula(cfg: Config) -> str:
+    p = cfg.problem
+    if not p.pad_fitness:
+        return "Fitness = env score (the standard LunarLander return)."
+    parts = [f"{p.pad_w_env:g} × env score" if p.pad_w_env != 1.0 else "env score"]
+    parts.append(f"+ {p.pad_bonus:g} on pad")
+    parts.append(f"− {p.pad_penalty:g} off pad")
+    if p.pad_w_dist:
+        parts.append(f"− {p.pad_w_dist:g} × distance to pad centre")
+    return "Fitness = " + " ".join(parts) + "."
+
+
 class ControlPanel(QWidget):
     config_edited = Signal()  # any widget changed
     advanced_changed = Signal(bool)
@@ -454,6 +466,24 @@ class ControlPanel(QWidget):
         self._spin(g, "evaluation.final_episodes", "Final terrains", 10, 500, "Terrains used for the final score.", adv=True)
         self.evaluation_group = g
 
+        g = self._group("Fitness", collapsed=True)
+        on = lambda p: bool(p._val("problem.pad_fitness"))  # noqa: E731
+        self._check(g, "problem.pad_fitness", "Pad-aware fitness",
+                    "Train on a fitness that also rewards landing on the pad. Off = the standard env score. "
+                    "Validation and the final score always use the standard env score. Fixed after Start.")
+        self._spin(g, "problem.pad_w_env", "Env score weight", 0.0, 10.0, "Multiplier of the standard env score.",
+                   step=0.1, decimals=2, is_int=False, visible_fn=on)
+        self._spin(g, "problem.pad_bonus", "On-pad bonus", 0.0, 500.0, "Added when the lander rests on the pad.",
+                   step=5.0, decimals=0, is_int=False, visible_fn=on)
+        self._spin(g, "problem.pad_penalty", "Off-pad penalty", 0.0, 500.0,
+                   "Subtracted when the lander rests beside the pad.", step=5.0, decimals=0, is_int=False, visible_fn=on)
+        self._spin(g, "problem.pad_w_dist", "Distance weight", 0.0, 100.0,
+                   "Subtracted per world unit between the final position and the pad centre.", step=0.5, decimals=1,
+                   is_int=False, visible_fn=on)
+        self.formula_label = label("Fitness = env score", "empty", wrap=True)
+        self.formula_label.setContentsMargins(0, 4, 12, 0)
+        g.rows.addWidget(self.formula_label)
+
     # ---- reading / writing ---------------------------------------------------------------------
     def _val(self, key: str):
         f = self.fields[key]
@@ -600,6 +630,8 @@ class ControlPanel(QWidget):
             if abs(pr.gravity + 10.0) > 1e-9:
                 parts.append(f"g {pr.gravity:.1f}".replace("-", "−"))
             return " · ".join(parts)
+        if name == "Fitness":
+            return "Pad-aware" if cfg.problem.pad_fitness else "Standard"
         if name == "Evaluation":
             e = cfg.evaluation
             return f"{e.episodes_per_eval} · {e.val_every} · {e.val_episodes}"
@@ -661,6 +693,7 @@ class ControlPanel(QWidget):
             if tweak:
                 g.set_collapsed(False)
         self.groups["Evaluation"].setVisible(self.advanced and not tweak)
+        self.formula_label.setText(fitness_formula(cfg))
         first = True
         for g in self.groups.values():
             if g.isVisibleTo(self):

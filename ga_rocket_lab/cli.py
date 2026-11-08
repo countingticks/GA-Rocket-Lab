@@ -44,7 +44,7 @@ def cmd_train(args: argparse.Namespace) -> int:
             if s.gen % args.every == 0 or sess.done:
                 val = "" if s.val_score != s.val_score else f"  val {s.val_score:8.1f}"
                 print(f"gen {s.gen:4d}  best {s.best:9.2f}  mean {s.mean:9.2f}  best_ever {s.best_ever:9.2f}{val}"
-                      f"  landed {s.landed:3d}  t {s.wall_time_s:6.1f}s", flush=True)
+                      f"  landed {s.landed:3d}  on_pad {s.on_pad:3d}  t {s.wall_time_s:6.1f}s", flush=True)
         h = sess.finish(progress=lambda i, n: None)
     except KeyboardInterrupt:
         h = sess.finish()
@@ -52,6 +52,8 @@ def cmd_train(args: argparse.Namespace) -> int:
     except Exception:
         sess.finish(error=True)
         raise
+    if h.final_on_pad_rate is not None:
+        print(f"final on-pad rate {h.final_on_pad_rate:.0%} (landed {h.final_landed_rate:.0%}), pad_fitness={cfg.problem.pad_fitness}")
     print(f"{status}: status={h.status} final_score={h.final_score} solved={h.solved} "
           f"best_val={h.best_val_score:.2f} time={h.total_time_s:.1f}s")
     if sess.folder:
@@ -88,6 +90,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     champ = load_champion(args.champion)
     res = evaluate_champion(champ, args.episodes)
     print(f"{champ.name}: mean {res['mean']:.1f} ± {res['std']:.1f}  landed {res['landed']}/{args.episodes}  "
+          f"on_pad {res['on_pad']}/{args.episodes}  "
           f"crashed {res['crashed']}  out_of_bounds {res['out_of_bounds']}  timeout {res['timeout']}")
     return 0
 

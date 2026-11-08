@@ -137,7 +137,9 @@ def execute_run(task: tuple[dict, str, str]) -> dict:
     res = {"variant": variant, "seed": cfg.seed, "final_score": h.final_score, "solved": h.solved,
            "best_ever": h.stats[-1].best_ever, "best_val": None if h.best_val_score != h.best_val_score else h.best_val_score,
            "episodes": h.stats[-1].evals_total, "generations": len(h.stats), "episodes_to_solve": ets,
-           "time_s": time.time() - t0}
+           "time_s": time.time() - t0,
+           "landed_rate": h.final_landed_rate, "on_pad_rate": h.final_on_pad_rate,
+           "pad_fitness": bool(cfg.problem.pad_fitness)}
     write_stats_csv(out / "stats.csv", h.stats)
     done.write_text(json.dumps(res), encoding="utf-8")
     return res

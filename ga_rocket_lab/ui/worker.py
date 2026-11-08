@@ -241,7 +241,7 @@ class ChampionWorker(SimWorker):
     """Champion mode: each champion flies in its own environment, all on the same seed (SPEC 8)."""
 
     episode_started = Signal(int, bool)  # episode counter, weather was (re)applied
-    episode_result = Signal(object)  # list of (landed: bool, score: float), one per champion
+    episode_result = Signal(object)  # list of (landed, score, on_pad), one per champion
     episode_ended = Signal()
 
     HOLD_SECONDS = 1.0
@@ -311,7 +311,7 @@ class ChampionWorker(SimWorker):
                 envs = prob.envs(n)
                 for e in envs:
                     prob.prepare_env(e)
-                run = Lockstep(envs, groups, prob.classify)
+                run = Lockstep(envs, groups, prob.classify, prob.pad_fn)
                 seed = 2_000_000 + (self.counter if self.new_terrain else self._fixed_seed_counter)
                 run.reset([seed] * n)
                 self._apply_now = False
@@ -331,7 +331,7 @@ class ChampionWorker(SimWorker):
                     from ..sim.snapshot import LANDED
 
                     k = len(self.champions)
-                    self.episode_result.emit([(bool(run.outcome[i] == LANDED), float(run.total[i])) for i in range(k)])
+                    self.episode_result.emit([(bool(run.outcome[i] == LANDED), float(run.total[i]), bool(run.on_pad[i])) for i in range(k)])
                     self._hold(self.HOLD_SECONDS)
                     if self.new_terrain:
                         self.counter += 1

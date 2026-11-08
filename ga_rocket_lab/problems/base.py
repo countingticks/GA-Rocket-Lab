@@ -16,6 +16,7 @@ class EvalResult:
     episodes: int
     env_steps: int
     outcomes: np.ndarray  # (P,) outcome code of the first episode (see sim.snapshot)
+    on_pad: np.ndarray | None = None  # (P,) bool, landed on the pad in the first episode (None if not applicable)
     aborted: bool = False  # True when should_stop() interrupted the evaluation
 
 

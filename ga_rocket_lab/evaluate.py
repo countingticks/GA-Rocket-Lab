@@ -23,9 +23,10 @@ def evaluate_champion(champ: Champion, episodes: int = 100, seed_base: int = FIN
 
     prob = LunarLander(champion_config(champ))
     try:
-        r, oc = prob.genome_episodes(champ.genome, [seed_base + i for i in range(episodes)])
+        r, oc, pad = prob.genome_episodes_full(champ.genome, [seed_base + i for i in range(episodes)])
     finally:
         prob.close()
     return {"mean": float(r.mean()), "std": float(r.std()), "landed": int((oc == LANDED).sum()),
+            "on_pad": int((pad & (oc == LANDED)).sum()),
             "crashed": int((oc == CRASHED).sum()), "out_of_bounds": int((oc == OUT_OF_BOUNDS).sum()),
             "timeout": int((oc == TIMEOUT).sum()), "rewards": r}

@@ -35,6 +35,28 @@ def classify_lander(env, obs: np.ndarray, term: bool, trunc: bool) -> int:
     return TIMEOUT if trunc else FLYING
 
 
+def on_pad(env) -> bool:
+    """True when both legs of the lander rest between the helipad's x limits (call after it has landed)."""
+    u = env.unwrapped
+    x1, x2 = float(u.helipad_x1), float(u.helipad_x2)
+    return all(x1 <= float(leg.position.x) <= x2 for leg in u.legs)
+
+
+def pad_distance(env) -> float:
+    """Horizontal distance (world units) of the lander from the pad centre."""
+    u = env.unwrapped
+    return abs(float(u.lander.position.x) - 0.5 * (float(u.helipad_x1) + float(u.helipad_x2)))
+
+
+def pad_fitness(total, outcome, pad, dist, *, w_env: float = 1.0, bonus: float = 50.0, penalty: float = 50.0,
+                w_dist: float = 0.0) -> np.ndarray:
+    """w_env * env_return + bonus * [landed on pad] - penalty * [landed off pad] - w_dist * |x_end - pad_centre|."""
+    landed = np.asarray(outcome) == LANDED
+    pad = np.asarray(pad, dtype=bool)
+    adj = np.where(landed & pad, bonus, np.where(landed, -penalty, 0.0))
+    return w_env * np.asarray(total, dtype=float) + adj - w_dist * np.asarray(dist, dtype=float)
+
+
 def terrain_of(env) -> Terrain:
     u = env.unwrapped
     pts = [tuple(float(c) for c in poly[0]) for poly in u.sky_polys]
@@ -54,6 +76,19 @@ class LunarLander(GymControlProblem):
         p = cfg.problem
         self.weather = {"gravity": p.gravity, "enable_wind": p.enable_wind, "wind_power": p.wind_power,
                         "turbulence_power": p.turbulence_power}
+
+    def pad_fn(self, env) -> bool:  # type: ignore[override]
+        return on_pad(env)
+
+    def dist_fn(self, env) -> float:  # type: ignore[override]
+        return pad_distance(env)
+
+    def shaped(self, total, outcome, on_pad_flags, dist) -> np.ndarray:
+        p = self.cfg.problem
+        if not p.pad_fitness:
+            return total
+        return pad_fitness(total, outcome, on_pad_flags, dist, w_env=p.pad_w_env, bonus=p.pad_bonus,
+                           penalty=p.pad_penalty, w_dist=p.pad_w_dist)
 
     def set_weather(self, **kw) -> None:
         """Weather applies from the next reset() (SPEC 5.1)."""

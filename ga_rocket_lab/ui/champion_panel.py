@@ -35,6 +35,10 @@ class Dot(QWidget):
         p.end()
 
 
+COUNT_W = 76  # "Landed" column (e.g. `13 / 14`)
+PAD_W = 52  # "On pad" column
+
+
 class ChampionRow(QFrame):
     clicked = Signal(object)
     context = Signal(object, object)  # row, global pos
@@ -54,10 +58,17 @@ class ChampionRow(QFrame):
         self.count.setProperty("role", "mono")
         self.count.setTextFormat(Qt.TextFormat.RichText)
         self.count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.count.setFixedWidth(COUNT_W)
+        self.pad = QLabel()
+        self.pad.setProperty("role", "mono")
+        self.pad.setTextFormat(Qt.TextFormat.RichText)
+        self.pad.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.pad.setFixedWidth(PAD_W)
         lay.addWidget(self.check)
         lay.addWidget(self.dot)
         lay.addWidget(self.name, 1)
         lay.addWidget(self.count)
+        lay.addWidget(self.pad)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(lambda pos: self.context.emit(self, self.mapToGlobal(pos)))
 
@@ -82,7 +93,7 @@ class ChampionPanel(QWidget):
         super().__init__()
         self.champions: list[Champion] = []
         self.rows: list[ChampionRow] = []
-        self.results: dict[int, list[float]] = {}  # checked position -> [episodes, landed, score_sum]
+        self.results: dict[int, list[float]] = {}  # checked position -> [episodes, landed, score_sum, on_pad]
         self._applied_weather: dict | None = None
         self._loading = False
         self.selected = -1
@@ -98,9 +109,17 @@ class ChampionPanel(QWidget):
         cl.setSpacing(0)
         head = QHBoxLayout()
         head.setContentsMargins(12, 0, 12, 6)
+        head.setSpacing(12)
         head.addWidget(label("Champions", "sub"))
         head.addStretch()
-        head.addWidget(label("Landed", "sub"))
+        landed_h, pad_h = label("Landed", "sub"), label("On pad", "sub")
+        landed_h.setFixedWidth(COUNT_W)
+        pad_h.setFixedWidth(PAD_W)
+        landed_h.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        pad_h.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        pad_h.setToolTip("Landed with both legs on the pad.")
+        head.addWidget(landed_h)
+        head.addWidget(pad_h)
         cl.addLayout(head)
         self.list_box = QVBoxLayout()
         self.list_box.setSpacing(0)
@@ -270,14 +289,18 @@ class ChampionPanel(QWidget):
             r.setToolTip("" if v is None else f"Validation score when it was saved: {v:.1f}")
             if i in idx:
                 k = idx.index(i)
-                n, landed, tot = self.results.get(k, [0, 0, 0.0])
+                n, landed, tot, on_pad = self.results.get(k, [0, 0, 0.0, 0])
                 if n:
                     r.count.setText(f'{int(landed)}<span style="color:{theme.INK_4}"> / {int(n)}</span>')
-                    r.setToolTip(f"Mean score {tot / n:.1f} over {int(n)} landings")
+                    r.pad.setText(str(int(on_pad)))
+                    r.setToolTip(f"Mean score {tot / n:.1f} over {int(n)} landings; {int(landed)} landed, "
+                                 f"{int(on_pad)} of them on the pad")
                 else:
                     r.count.setText(f'<span style="color:{theme.INK_4}">—</span>')
+                    r.pad.setText(f'<span style="color:{theme.INK_4}">—</span>')
             else:
                 r.count.setText(f'<span style="color:{theme.INK_4}">off</span>')
+                r.pad.setText("")
 
     def _select(self, row: ChampionRow) -> None:
         self.selected = self.rows.index(row)
@@ -408,12 +431,16 @@ class ChampionPanel(QWidget):
     def set_episode(self, n: int) -> None:
         pass
 
-    def add_results(self, res: list[tuple[bool, float]]) -> None:
-        for k, (landed, score) in enumerate(res):
-            r = self.results.setdefault(k, [0, 0, 0.0])
+    def add_results(self, res: list[tuple]) -> None:
+        """One tuple per champion: (landed, score) or (landed, score, on_pad)."""
+        for k, item in enumerate(res):
+            landed, score = item[0], item[1]
+            on_pad = item[2] if len(item) > 2 else False
+            r = self.results.setdefault(k, [0, 0, 0.0, 0])
             r[0] += 1
             r[1] += 1 if landed else 0
             r[2] += score
+            r[3] += 1 if (landed and on_pad) else 0
         self._refresh_items()
 
     def _reset(self) -> None:
@@ -424,13 +451,13 @@ class ChampionPanel(QWidget):
     def refresh_results(self) -> None:
         self._refresh_items()
 
-    def result_rows(self) -> list[tuple[str, str, int, int, float]]:
-        """(name, colour, landings, landed, mean score) per checked champion."""
+    def result_rows(self) -> list[tuple[str, str, int, int, float, int]]:
+        """(name, colour, landings, landed, mean score, on pad) per checked champion."""
         rows = []
         for k, ci in enumerate(self.checked_indices()):
-            n, landed, tot = self.results.get(k, [0, 0, 0.0])
+            n, landed, tot, on_pad = self.results.get(k, [0, 0, 0.0, 0])
             rows.append((self.champions[ci].name, self.color_of(ci) or theme.INK, int(n), int(landed),
-                         tot / n if n else float("nan")))
+                         tot / n if n else float("nan"), int(on_pad)))
         return rows
 
     def crowd_count(self) -> int:

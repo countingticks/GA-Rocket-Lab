@@ -35,6 +35,7 @@ class GenerationStats:
     timeout: int
     sigma: float
     wall_time_s: float
+    on_pad: int = 0  # landed with both legs on the pad (subset of `landed`); absent in runs saved before it existed
 
 
 STATS_COLUMNS = [f.name for f in fields(GenerationStats)]
@@ -77,6 +78,8 @@ class RunHistory:
     best_val_score: float = float("nan")
     best_val_generation: int = -1
     total_time_s: float = 0.0
+    final_landed_rate: float | None = None  # on the final episodes (best-validated individual)
+    final_on_pad_rate: float | None = None
 
     @property
     def tweaked(self) -> bool:
@@ -104,6 +107,11 @@ class RunHistory:
             "best_val_score": None if math.isnan(self.best_val_score) else self.best_val_score,
             "best_val_generation": self.best_val_generation,
             "tweaked": self.tweaked,
+            "pad_fitness": bool(self.config.problem.pad_fitness),
+            "fitness_weights": {"w_env": self.config.problem.pad_w_env, "pad_bonus": self.config.problem.pad_bonus,
+                                "pad_penalty": self.config.problem.pad_penalty, "w_dist": self.config.problem.pad_w_dist},
+            "final_landed_rate": self.final_landed_rate,
+            "final_on_pad_rate": self.final_on_pad_rate,
         }
 
 
@@ -127,7 +135,9 @@ def read_stats_csv(path: Path) -> list[GenerationStats]:
         for row in csv.DictReader(fh):
             kw = {}
             for f in fields(GenerationStats):
-                raw = row[f.name]
+                raw = row.get(f.name)
+                if raw is None or raw == "":  # column missing in older runs
+                    continue
                 kw[f.name] = int(raw) if f.type in ("int", int) else float(raw)
             out.append(GenerationStats(**kw))
     return out
@@ -186,4 +196,6 @@ def load_run(folder: str | Path) -> RunHistory:
     h.best_val_score = float("nan") if bv is None else float(bv)
     h.best_val_generation = summ.get("best_val_generation", -1)
     h.total_time_s = float(summ.get("time_s", 0.0))
+    h.final_landed_rate = summ.get("final_landed_rate")
+    h.final_on_pad_rate = summ.get("final_on_pad_rate")
     return h

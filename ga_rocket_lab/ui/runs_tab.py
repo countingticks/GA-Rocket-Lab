@@ -52,6 +52,7 @@ class RunRow:
     checked: bool = False
     color: str | None = None
     cfg: Config | None = field(default=None, repr=False)
+    on_pad_rate: float | None = None  # final on-pad rate (None for runs saved before it was recorded)
 
     # ---- display -------------------------------------------------------------------------------------
     @property
@@ -114,7 +115,8 @@ def row_from_folder(folder: Path, live_folders: set[Path] | None = None) -> RunR
         status = "interrupted"  # the process that wrote it died before finishing
     return RunRow(summ.get("name", folder.name), folder, stamp, started, describe(cfg), summ.get("generations", 0),
                   summ.get("best_ever"), summ.get("final_score"), summ.get("solved"), summ.get("time_s", 0.0),
-                  bool(summ.get("tweaked")), status, cfg=cfg)
+                  bool(summ.get("tweaked")), status, cfg=cfg,
+                  on_pad_rate=summ.get("final_on_pad_rate"))
 
 
 class RunsModel(QAbstractTableModel):
@@ -453,6 +455,8 @@ class RunsPage(QWidget):
             self.d_sub.setText(f'<span style="color:{theme.GOOD}">Solved</span>{at} · {dur}')
         else:
             self.d_sub.setText(f"{r.result.split(' · ')[0]} · {r.gens} generations · {dur}")
+        if r.on_pad_rate is not None and not r.live:
+            self.d_sub.setText(self.d_sub.text() + f" · {round(100 * r.on_pad_rate)}% on pad")
         ok = self.can_load_config() and not r.live
         self.btn_use.setEnabled(has and ok)
         self.btn_use.setToolTip("" if ok else "Finish or reset the current run first")

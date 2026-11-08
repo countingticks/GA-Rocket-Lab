@@ -818,9 +818,9 @@ class ExperimentWindow(QMainWindow):
         tc = Card()
         tl = QVBoxLayout(tc)
         tl.setContentsMargins(12, 4, 12, 8)
-        self.summary_table = _table(4, ["Variant", "Average ± sd", "Median", "Solved"], right=(1, 2, 3))
+        self.summary_table = _table(5, ["Variant", "Average ± sd", "Median", "Solved", "On pad"], right=(1, 2, 3, 4))
         self.summary_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for c in (1, 2, 3):
+        for c in (1, 2, 3, 4):
             self.summary_table.horizontalHeader().setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         tl.addWidget(self.summary_table)
         root.addWidget(tc)
@@ -950,6 +950,8 @@ class ExperimentWindow(QMainWindow):
             self.summary_table.setItem(r, 2, _cell(_num(s.median), theme.INK_2, True, True))
             solved = "—" if s.success_rate is None else f"{round(s.success_rate * s.runs)} of {s.runs}"
             self.summary_table.setItem(r, 3, _cell(solved, theme.INK_2, True, True))
+            on_pad = "—" if s.on_pad_rate is None else f"{round(100 * s.on_pad_rate)}%"
+            self.summary_table.setItem(r, 4, _cell(on_pad, theme.INK_2, True, True))
         _fit_height(self.summary_table)
         # box plot
         names = [s.name for s in sums]

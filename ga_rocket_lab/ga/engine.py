@@ -188,6 +188,7 @@ class Engine:
             landed=int((oc == LANDED).sum()), crashed=int((oc == CRASHED).sum()),
             out_of_bounds=int((oc == OUT_OF_BOUNDS).sum()), timeout=int((oc == TIMEOUT).sum()),
             sigma=sigma, wall_time_s=self.active_time,
+            on_pad=0 if res.on_pad is None else int((res.on_pad & (oc == LANDED)).sum()),
         )
         self.history.stats.append(stats)
         self.gen += 1
@@ -205,10 +206,13 @@ class Engine:
 
     def _validate(self, genome: np.ndarray, g: int) -> float:
         n = self.cfg.evaluation.val_episodes
-        score = self.problem.score_genome(genome, val_seeds(n))
+        score = self.problem.score_genome(genome, val_seeds(n))  # always the plain env return (reported)
+        # with the opt-in pad fitness the best validated individual is chosen on the shaped score instead
+        pad = self.cfg.problem.pad_fitness and self.cfg.problem.name == "lunar_lander"
+        sel = self.problem.score_genome(genome, val_seeds(n), shaped=True) if pad else score
         self.last_val_gen = g
-        if score > self.best_val:
-            self.best_val, self.best_val_genome = score, genome.copy()
+        if sel > self.best_val:
+            self.best_val, self.best_val_genome = sel, genome.copy()
             self.history.best_val_score = score
             self.history.best_val_generation = g
         return score
@@ -226,7 +230,15 @@ class Engine:
             self._validate(h.hall_of_fame[-1], self.gen - 1)
         assert self.best_val_genome is not None
         seeds = final_seeds(self.cfg.evaluation.final_episodes)
-        score = self.problem.score_genome(self.best_val_genome, seeds, progress, should_stop)
+        full = getattr(self.problem, "genome_episodes_full", None)
+        if full is not None:
+            r, oc, pad = full(self.best_val_genome, seeds, progress, should_stop)
+            score = float(r.mean()) if len(r) else float("nan")
+            if len(r) and self.cfg.problem.name == "lunar_lander" and not (should_stop is not None and should_stop()):
+                h.final_landed_rate = float((oc == LANDED).mean())
+                h.final_on_pad_rate = float((pad & (oc == LANDED)).mean())
+        else:
+            score = self.problem.score_genome(self.best_val_genome, seeds, progress, should_stop)
         cancelled = should_stop is not None and should_stop()
         natural = self.stop_reason is not None
         h.status = "finished" if natural else "stopped"
