@@ -259,8 +259,9 @@ class MainWindow(QMainWindow):
         m.addAction("Exit", self.close)
 
         m = mb.addMenu("&Run")
-        self.act_start = self._action(m, "Start", self.on_start, "Space")
+        self.act_start = self._action(m, "Start", self.on_start, "")
         self.act_pause = self._action(m, "Pause / Resume", self.on_pause_toggle, "")
+        self.act_space = self._action(m, "Start / Pause / Resume", self.on_space, "Space")
         self.act_next = self._action(m, "Next generation", self.on_next, "N")
         self.act_stop = self._action(m, "Stop", self.on_stop, "Ctrl+.")
         self.act_reset = self._action(m, "Reset", self.on_reset, "Ctrl+R")
@@ -448,6 +449,15 @@ class MainWindow(QMainWindow):
         self._set_state(RUNNING)
         self.status("Starting…")
         w.start()
+
+    def on_space(self) -> None:
+        """Space: Start in Idle (or stopped Champion mode), otherwise pause / resume."""
+        if self.mode == "champion":
+            (self.on_start if self.champ_state == "stopped" else self.on_pause_toggle)()
+        elif self.state == IDLE:
+            self.on_start()
+        elif self.state in (RUNNING, PAUSED):
+            self.on_pause_toggle()
 
     def on_pause_toggle(self) -> None:
         if self.mode == "champion":

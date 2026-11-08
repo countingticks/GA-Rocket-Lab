@@ -207,3 +207,31 @@ def test_experiment_window_small_experiment_and_cancel(win, tmp_path, monkeypatc
     assert pump(app, until=lambda: not ew.is_running(), timeout=60)
     assert ew.analysis.partial
     ew.close()
+
+
+def test_shortcuts_are_bound_and_drive_the_state_machine(win):
+    from PySide6.QtGui import QKeySequence
+
+    app, w = win
+    bound = {a.text(): a.shortcut().toString() for a in w.findChildren(type(w.act_start)) if a.shortcut().toString()}
+    for text, key in (("Start / Pause / Resume", "Space"), ("Next generation", "N"), ("Stop", "Ctrl+."),
+                      ("Reset", "Ctrl+R"), ("Replay best", "R"), ("Exit replay", "Esc"), ("Speed 1×", "1"),
+                      ("Speed 4×", "2"), ("Speed 16×", "3"), ("Speed Turbo", "4")):
+        assert bound.get(text) == key, (text, bound.get(text))
+    w.panel.set_config(small_cfg(max_generations=50))
+    w.speed_buttons[3].click()
+    w.act_space.trigger()  # start
+    assert w.state == "running"
+    assert pump(app, until=lambda: len(w.stats) >= 1)
+    w.act_space.trigger()  # pause
+    assert w.state == "paused"
+    w.act_space.trigger()  # resume
+    assert w.state == "running"
+    w.speed_actions[1].trigger()
+    assert w.speed == 4.0 and w.speed_buttons[1].isChecked()
+    w.speed_actions[3].trigger()
+    assert w.speed == 0.0
+    pump(app, 0.4)
+    w.act_stop.trigger()
+    assert w.state == "finishing"
+    assert pump(app, until=lambda: w.state == "finished", timeout=90)
