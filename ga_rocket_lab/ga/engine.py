@@ -1,0 +1,234 @@
+"""GA engine: generation loop, statistics, hall of fame, validation and parameter control (SPEC 3)."""
+
+from __future__ import annotations
+
+import math
+import time
+from typing import Callable
+
+import numpy as np
+
+from ..config import Config, apply_tweaks, is_tweakable
+from ..problems.base import Problem
+from ..sim.snapshot import CRASHED, LANDED, OUT_OF_BOUNDS, TIMEOUT, Snapshot
+from . import baselines
+from .crossover import crossover_pairs
+from .diversity import mean_gene_std, mean_pairwise_distance
+from .history import ConfigChange, GenerationStats, RunHistory
+from .mutation import mutate, sigma_at
+from .selection import SELECTION
+
+VAL_SEED_BASE = 1_000_000
+FINAL_SEED_BASE = 1_100_000
+CHAMPION_SEED_BASE = 2_000_000
+
+
+def episode_seed(run_seed: int, gen: int, k: int) -> int:
+    """Deterministic training-episode seed in [0, 999_999]."""
+    return int(np.random.SeedSequence([run_seed, gen, k]).generate_state(1)[0] % 1_000_000)
+
+
+def val_seeds(n: int) -> list[int]:
+    return [VAL_SEED_BASE + i for i in range(n)]
+
+
+def final_seeds(n: int) -> list[int]:
+    return [FINAL_SEED_BASE + i for i in range(n)]
+
+
+class Engine:
+    """Holds the evolving population. Call `run_generation()` repeatedly, then `finalize()`."""
+
+    def __init__(self, cfg: Config, problem: Problem, history: RunHistory | None = None):
+        errors = cfg.validate()
+        if errors:
+            raise ValueError("; ".join(errors))
+        self.cfg = cfg
+        self.problem = problem
+        self.history = history or RunHistory(config=cfg)
+        self.rng = np.random.Generator(np.random.PCG64(cfg.seed))
+        self.gen = 0  # index of the next generation to evaluate
+        self.pop: np.ndarray | None = None
+        self.fitness: np.ndarray | None = None
+        self.n_elite_now = 0  # how many leading rows of `pop` are elites carried over unchanged
+        self.parent: np.ndarray | None = None  # hill climbing
+        self._pop_ready = False
+        self.best_ever = -math.inf
+        self.last_improve_gen = 0
+        self.best_val = -math.inf
+        self.best_val_genome: np.ndarray | None = None
+        self.last_val_gen = -1
+        self.evals_total = 0
+        self.env_steps_total = 0
+        self.active_time = 0.0
+        self.paused_time = 0.0  # advanced by the caller while paused so wall time excludes pauses
+        self.done = False
+        self.stop_reason: str | None = None
+        self._pending: Config | None = None
+        groups = problem.gene_groups()
+        gid = np.arange(problem.n_genes)
+        if groups:
+            for j, idx in enumerate(groups):
+                gid[idx] = j
+        self.gid = gid
+
+    # ---- parameter control ------------------------------------------------------------------
+    def set_pending(self, new_cfg: Config) -> dict:
+        """Schedule a config for the next generation. Only tweakable keys may differ from the current config."""
+        diff = self.cfg.diff(new_cfg)
+        locked = [k for k in diff if not is_tweakable(k)]
+        if locked:
+            raise ValueError(f"These settings cannot change after Start: {', '.join(locked)}")
+        errors = new_cfg.validate()
+        if errors:
+            raise ValueError("; ".join(errors))
+        self._pending = new_cfg if diff else None
+        return diff
+
+    def _apply_pending(self, first_gen: int) -> None:
+        if self._pending is None:
+            return
+        changes = self.cfg.diff(self._pending)
+        self._pending = None
+        if not changes:
+            return
+        changes = {k: v for k, v in changes.items() if is_tweakable(k)}
+        self.cfg = apply_tweaks(self.cfg, changes)
+        self.history.changes.append(ConfigChange(first_gen, changes))
+
+    # ---- population construction ---------------------------------------------------------
+    def _prepare_population(self) -> None:
+        cfg, g = self.cfg, self.gen
+        p = cfg.population_size
+        if cfg.algorithm == "random_search":
+            self.pop = self.problem.init_population(p, self.rng)
+            self.n_elite_now = 0
+        elif cfg.algorithm == "hill_climbing":
+            if self.parent is None:
+                self.parent = self.problem.init_population(1, self.rng)[0]
+            self.pop = baselines.hill_climbing_population(self.parent, p, self.rng, cfg.mutation, g, cfg.max_generations)
+            self.n_elite_now = 1
+        elif g == 0:
+            self.pop = self.problem.init_population(p, self.rng)
+            self.n_elite_now = 0
+        else:
+            self._breed()
+        self._pop_ready = True
+
+    def _breed(self) -> None:
+        cfg, g = self.cfg, self.gen
+        assert self.pop is not None and self.fitness is not None
+        p, e = cfg.population_size, cfg.elitism
+        order = np.argsort(-self.fitness, kind="stable")
+        elite = self.pop[order[:e]].copy()
+        n_children = p - e
+        half = math.ceil(n_children / 2)
+        parents = SELECTION[cfg.selection.method].fn(self.fitness, 2 * half, self.rng, cfg.selection)
+        p1, p2 = self.pop[parents[:half]], self.pop[parents[half:]]
+        c1, c2 = crossover_pairs(p1, p2, self.rng, cfg.crossover, self.gid)
+        children = np.vstack([c1, c2])[:n_children]
+        children = mutate(children, self.rng, cfg.mutation, g, cfg.max_generations, self.problem.init_scale)
+        self.pop = np.vstack([elite, children]) if e else children
+        self.n_elite_now = e
+
+    # ---- one generation ---------------------------------------------------------------------
+    def training_seeds(self, gen: int) -> list[int]:
+        ev = self.cfg.evaluation
+        g = 0 if ev.seed_policy == "fixed" else gen
+        return [episode_seed(self.cfg.seed, g, k) for k in range(ev.episodes_per_eval)]
+
+    def run_generation(self, on_step: Callable[[Snapshot], None] | None = None,
+                       should_stop: Callable[[], bool] | None = None) -> GenerationStats | None:
+        """Evaluate the next generation. Returns None if interrupted (nothing is recorded, the same generation can be re-run)."""
+        if self.done:
+            raise RuntimeError("run is already finished")
+        self._apply_pending(self.gen)
+        t0, pause0 = time.perf_counter(), self.paused_time
+        if not self._pop_ready:
+            self._prepare_population()
+        assert self.pop is not None
+        cfg, g = self.cfg, self.gen
+        res = self.problem.evaluate(self.pop, self.training_seeds(g), on_step, should_stop)
+        if getattr(res, "aborted", False):
+            return None
+        fit = res.fitness
+        self.fitness = fit
+        best_idx = int(np.argmax(fit))
+        best = float(fit[best_idx])
+        if best > self.best_ever:
+            self.best_ever = best
+            self.last_improve_gen = g
+        self.history.hall_of_fame.append(self.pop[best_idx].copy())
+        self.evals_total += res.episodes
+        self.env_steps_total += res.env_steps
+
+        val = math.nan
+        if g % cfg.evaluation.val_every == 0 or g + 1 >= cfg.max_generations:
+            val = self._validate(self.pop[best_idx], g)
+
+        if cfg.algorithm == "hill_climbing":
+            self.parent = baselines.hill_climbing_update(self.pop, fit)
+            div_std = div_dist = math.nan
+            sigma = sigma_at(cfg.mutation, g, cfg.max_generations)
+        else:
+            drng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 7777, g]))
+            div_std = mean_gene_std(self.pop)
+            div_dist = mean_pairwise_distance(self.pop, drng)
+            sigma = sigma_at(cfg.mutation, g, cfg.max_generations) if cfg.algorithm == "ga" else math.nan
+        oc = res.outcomes
+        self.active_time += time.perf_counter() - t0 - (self.paused_time - pause0)
+        stats = GenerationStats(
+            gen=g, best=best, mean=float(fit.mean()), median=float(np.median(fit)), worst=float(fit.min()),
+            std=float(fit.std()), best_ever=self.best_ever, val_score=val, diversity_std=div_std,
+            diversity_dist=div_dist, evals_total=self.evals_total, env_steps_total=self.env_steps_total,
+            landed=int((oc == LANDED).sum()), crashed=int((oc == CRASHED).sum()),
+            out_of_bounds=int((oc == OUT_OF_BOUNDS).sum()), timeout=int((oc == TIMEOUT).sum()),
+            sigma=sigma, wall_time_s=self.active_time,
+        )
+        self.history.stats.append(stats)
+        self.gen += 1
+        self._pop_ready = False
+
+        self._apply_pending(self.gen)  # tweaks made during this generation can also affect termination
+        cfg = self.cfg
+        if self.gen >= cfg.max_generations:
+            self.done, self.stop_reason = True, "max_generations"
+        elif cfg.target_fitness is not None and not math.isnan(val) and val >= cfg.target_fitness:
+            self.done, self.stop_reason = True, "target_fitness"
+        elif cfg.stagnation_generations is not None and g - self.last_improve_gen >= cfg.stagnation_generations:
+            self.done, self.stop_reason = True, "stagnation"
+        return stats
+
+    def _validate(self, genome: np.ndarray, g: int) -> float:
+        n = self.cfg.evaluation.val_episodes
+        score = self.problem.score_genome(genome, val_seeds(n))
+        self.last_val_gen = g
+        if score > self.best_val:
+            self.best_val, self.best_val_genome = score, genome.copy()
+            self.history.best_val_score = score
+            self.history.best_val_generation = g
+        return score
+
+    # ---- end of run ---------------------------------------------------------------------------
+    def finalize(self, progress: Callable[[int, int], None] | None = None,
+                 should_stop: Callable[[], bool] | None = None) -> RunHistory:
+        """Final score of the best-validated individual on `final_episodes` fresh seeds."""
+        h = self.history
+        if not self.history.hall_of_fame:
+            h.status = "stopped"
+            h.total_time_s = self.active_time
+            return h
+        if self.last_val_gen != self.gen - 1:  # last generation's best has not been validated yet
+            self._validate(h.hall_of_fame[-1], self.gen - 1)
+        assert self.best_val_genome is not None
+        seeds = final_seeds(self.cfg.evaluation.final_episodes)
+        score = self.problem.score_genome(self.best_val_genome, seeds, progress, should_stop)
+        cancelled = should_stop is not None and should_stop()
+        natural = self.stop_reason is not None
+        h.status = "finished" if natural else "stopped"
+        if not cancelled:
+            h.final_score = float(score)
+            thr = self.problem.solved_threshold
+            h.solved = None if thr is None else bool(score >= thr)
+        h.total_time_s = self.active_time
+        return h
