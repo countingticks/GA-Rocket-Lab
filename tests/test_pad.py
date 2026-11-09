@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from types import SimpleNamespace
 
 import numpy as np
@@ -226,3 +227,54 @@ def test_default_limit_is_gymnasium_1000_and_limit_can_change_between_episodes()
     if r2.outcome[0] == TIMEOUT:
         assert r2.end_step[0] == 300
     prob.close()
+
+
+# ---- champion selection (which validated individual is kept) --------------------------------------------------
+def _cfg(require: bool, name: str = "lunar_lander") -> Config:
+    return Config.from_dict({"problem": {"name": name}, "evaluation": {"require_on_pad": require, "min_on_pad_rate": 0.9}})
+
+
+def test_champion_rule_lexicographic():
+    from ga_rocket_lab.criteria import champion_better
+
+    cfg = _cfg(True)
+    assert champion_better(cfg, 210.0, 0.95, 260.0, 0.5)  # qualifying beats higher-scoring non-qualifying
+    assert not champion_better(cfg, 260.0, 0.5, 210.0, 0.95)  # non-qualifying can't replace a qualifying one
+    assert champion_better(cfg, 230.0, 0.5, 220.0, 0.1)  # same class (neither qualifies): higher score
+    assert not champion_better(cfg, 210.0, 0.4, 220.0, 0.5)
+    assert champion_better(cfg, 230.0, 0.9, 220.0, 1.0)  # same class (both qualify): higher score
+    assert champion_better(cfg, 10.0, 0.0, -math.inf, math.nan)  # first candidate always becomes champion
+    assert champion_better(cfg, 10.0, 0.95, 300.0, math.nan)  # unknown rate counts as non-qualifying
+
+
+def test_champion_rule_flag_off_is_pure_score():
+    from ga_rocket_lab.criteria import champion_better
+
+    cfg = _cfg(False)
+    assert champion_better(cfg, 260.0, 0.5, 210.0, 0.95)
+    assert not champion_better(cfg, 210.0, 0.95, 260.0, 0.5)
+
+
+def test_pad_champion_leaves_evolution_untouched():
+    """The flag only changes which validated individual is kept: the GA's fitness trajectory is identical."""
+    from ga_rocket_lab.session import RunSession
+
+    def run(flag, tmp):
+        cfg = Config.from_dict({"problem": {"name": "lunar_lander"}, "population_size": 6, "max_generations": 3,
+                                "elitism": 1, "seed": 5,
+                                "evaluation": {"val_episodes": 2, "final_episodes": 10, "val_every": 1,
+                                               "require_on_pad": flag}})
+        s = RunSession(cfg, root=tmp)
+        while not s.done:
+            s.run_generation()
+        return s.finish()
+
+    import tempfile
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        h1, h0 = run(True, a), run(False, b)
+    for name in ("best", "mean", "median", "worst", "best_ever", "std"):
+        assert h1.stats_array(name).tolist() == h0.stats_array(name).tolist()
+    assert np.array_equal(h1.hall_array(), h0.hall_array())
+    # the champion's validation on-pad rate is recorded
+    assert h1.best_val_on_pad is not None and 0.0 <= h1.best_val_on_pad <= 1.0
+    assert not math.isnan(h1.stats[-1].champ_val_on_pad)

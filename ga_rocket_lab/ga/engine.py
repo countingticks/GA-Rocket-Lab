@@ -9,7 +9,7 @@ from typing import Callable
 import numpy as np
 
 from ..config import Config, apply_tweaks, is_tweakable
-from ..criteria import is_solved
+from ..criteria import champion_better, is_solved
 from ..problems.base import Problem
 from ..sim.snapshot import CRASHED, LANDED, OUT_OF_BOUNDS, TIMEOUT, Snapshot
 from . import baselines
@@ -58,6 +58,7 @@ class Engine:
         self.last_improve_gen = 0
         self.best_val = -math.inf
         self.best_val_genome: np.ndarray | None = None
+        self.best_val_pad = math.nan  # validation on-pad rate of the champion
         self.last_val_gen = -1
         self.last_val_pad = math.nan
         self.evals_total = 0
@@ -186,6 +187,7 @@ class Engine:
         stats = GenerationStats(
             gen=g, best=best, mean=float(fit.mean()), median=float(np.median(fit)), worst=float(fit.min()),
             std=float(fit.std()), best_ever=self.best_ever, val_score=val, val_on_pad=self.last_val_pad if not math.isnan(val) else math.nan,
+            champ_val_on_pad=self.best_val_pad,
             diversity_std=div_std,
             diversity_dist=div_dist, evals_total=self.evals_total, env_steps_total=self.env_steps_total,
             landed=int((oc == LANDED).sum()), crashed=int((oc == CRASHED).sum()),
@@ -216,8 +218,10 @@ class Engine:
             score, rate = self.problem.score_genome(genome, val_seeds(n)), None
         self.last_val_pad = math.nan if rate is None else rate
         self.last_val_gen = g
-        if score > self.best_val:
+        if champion_better(self.cfg, score, self.last_val_pad, self.best_val, self.best_val_pad):
             self.best_val, self.best_val_genome = score, genome.copy()
+            self.best_val_pad = self.last_val_pad
+            self.history.best_val_on_pad = None if math.isnan(self.best_val_pad) else self.best_val_pad
             self.history.best_val_score = score
             self.history.best_val_generation = g
         return score

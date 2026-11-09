@@ -36,6 +36,7 @@ class GenerationStats:
     sigma: float
     wall_time_s: float
     val_on_pad: float = math.nan  # share of the validation terrains that ended landed on the pad (NaN: not validated / n.a.)
+    champ_val_on_pad: float = math.nan  # validation on-pad rate of the run's champion so far (NaN: none / n.a.)
     on_pad: int = 0  # landed with both legs on the pad (subset of `landed`); absent in runs saved before it existed
 
 
@@ -78,6 +79,7 @@ class RunHistory:
     status: str = "running"  # running | finished | stopped | error
     best_val_score: float = float("nan")
     best_val_generation: int = -1
+    best_val_on_pad: float | None = None  # validation on-pad rate of the champion (None: not recorded / n.a.)
     total_time_s: float = 0.0
     final_landed_rate: float | None = None  # on the final episodes (best-validated individual)
     final_on_pad_rate: float | None = None
@@ -107,6 +109,7 @@ class RunHistory:
             "time_s": self.total_time_s,
             "best_val_score": None if math.isnan(self.best_val_score) else self.best_val_score,
             "best_val_generation": self.best_val_generation,
+            "best_val_on_pad": self.best_val_on_pad,
             "tweaked": self.tweaked,
             "final_landed_rate": self.final_landed_rate,
             "final_on_pad_rate": self.final_on_pad_rate,
@@ -193,6 +196,7 @@ def load_run(folder: str | Path) -> RunHistory:
     bv = summ.get("best_val_score")
     h.best_val_score = float("nan") if bv is None else float(bv)
     h.best_val_generation = summ.get("best_val_generation", -1)
+    h.best_val_on_pad = summ.get("best_val_on_pad")
     h.total_time_s = float(summ.get("time_s", 0.0))
     h.final_landed_rate = summ.get("final_landed_rate")
     h.final_on_pad_rate = summ.get("final_on_pad_rate")

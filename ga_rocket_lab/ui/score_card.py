@@ -170,7 +170,7 @@ class ScoreCard(Card):
         self.track.set_value(s.best_ever, reliable)
         self._stat("This generation", fmt(s.best))
         self._stat("Average", fmt(s.mean))
-        self._stat("Validation", fmt(last_val))
+        self._stat("Validation", fmt(last_val) + (f" · {round(100 * last_pad)}% pad" if pad_known and not math.isnan(last_val) else ""))
         self._stat("Generation", f'{s.gen + 1}<span style="color:{theme.INK_4}"> / {max_gen}</span>')
         self._stat("Episodes", fmt_int(s.evals_total))
         self._stat("Elapsed", fmt_time(s.wall_time_s))
