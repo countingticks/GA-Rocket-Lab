@@ -127,12 +127,16 @@ def test_natural_finish_next_gen_and_restore_config(win):
 
 def test_next_gen_pauses_after_one_generation(win):
     app, w = win
-    w.panel.set_config(small_cfg(max_generations=20))
+    # Turbo + tiny population finishes a short run in well under a second, so use a long one: the Pause must land
+    # while the run is still going (otherwise the run ends first and Next has nothing to do).
+    w.panel.set_config(small_cfg(max_generations=100000))
     w.speed_buttons[3].click()
     w.btn_primary.click()
     assert pump(app, until=lambda: len(w.stats) >= 1)
     w.btn_primary.click()  # Pause
+    assert w.state == "paused"
     pump(app, 0.6)
+    assert w.state == "paused" and w.worker.is_paused
     n = len(w.stats)
     w.btn_next.click()
     assert pump(app, until=lambda: len(w.stats) >= n + 1)
