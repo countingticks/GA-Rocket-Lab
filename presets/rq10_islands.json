@@ -1,7 +1,7 @@
 {
   "name": "rq10_islands",
   "question": "Do islands with migration keep diversity and make results less dependent on the seed?",
-  "base_config": "presets/default.json",
+  "base_config": "presets/legacy_default.json",
   "runs": 30,
   "budget_mode": "episodes",
   "budget": 20000,

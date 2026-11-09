@@ -1,0 +1,55 @@
+{
+  "name": "rq11_confirmation",
+  "question": "Do the one-factor-at-a-time winners (tournament k=5, BLX-0.5, sigma=0.5) work together, and does a larger or self-adaptive sigma help further?",
+  "base_config": "presets/legacy_default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "Default",
+      "overrides": {}
+    },
+    {
+      "name": "Recommended σ0.5",
+      "overrides": {
+        "selection.method": "tournament",
+        "selection.k": 5,
+        "crossover.method": "blx",
+        "crossover.alpha": 0.5,
+        "crossover.rate": 0.8,
+        "mutation.method": "gaussian",
+        "mutation.sigma": 0.5,
+        "mutation.schedule": "constant"
+      }
+    },
+    {
+      "name": "Recommended σ0.8",
+      "overrides": {
+        "selection.method": "tournament",
+        "selection.k": 5,
+        "crossover.method": "blx",
+        "crossover.alpha": 0.5,
+        "crossover.rate": 0.8,
+        "mutation.method": "gaussian",
+        "mutation.sigma": 0.8,
+        "mutation.schedule": "constant"
+      }
+    },
+    {
+      "name": "Recommended + self-adaptive (σ0=0.5)",
+      "overrides": {
+        "selection.method": "tournament",
+        "selection.k": 5,
+        "crossover.method": "blx",
+        "crossover.alpha": 0.5,
+        "crossover.rate": 0.8,
+        "mutation.method": "gaussian",
+        "mutation.sigma": 0.5,
+        "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02,
+        "mutation.sigma_max": 1.0
+      }
+    }
+  ]
+}

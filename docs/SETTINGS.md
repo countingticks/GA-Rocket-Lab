@@ -358,21 +358,83 @@ Rulează fiecare **variantă** de `Runs per variant` ori, cu aceeași configura�
 
 ## 13. Setări recomandate
 
-Rezultatele din `experiments_out/*/summary.md` (30 de rulări / variantă, scor = media pe 100 de terenuri noi, „solved" = ≥ 200). Valoarea implicită din `presets/default.json` (tournament k = 3, uniform, σ = 0.2) are **media 157, 53 % rezolvate**.
+Rezultatele din `experiments_out/*/summary.md` (30 de rulări / variantă, buget 20 000 de episoade, scor = media pe 100 de terenuri noi). Atenție: începând cu RQ7 „rezolvat" înseamnă **scor ≥ 200 și ≥ 90 % aterizări pe platformă**, deci ratele de succes din RQ7–RQ11 sunt mai mici decât cele din RQ1–RQ6 (criteriul vechi: doar scor ≥ 200). „Pe platformă" = procentul mediu de aterizări exact pe pad.
 
-| Întrebare | Rezultat | Recomandare |
+### Noul `presets/default.json` (confirmat în RQ11)
+
+`tournament k = 5` + `BLX-α` (α = 0.5, rate 0.8) + mutație gaussiană `rate = 0.05`, σ₀ = 0.5 **auto-adaptiv** (`self_adaptive`, σ ∈ [0.02, 1.0]), `elitism = 2`, populație 50. Vechea configurație (uniform, k = 3, σ = 0.2 constant) e păstrată în `presets/legacy_default.json`.
+
+### Experimente cu un singur factor (RQ1–RQ6, criteriul vechi de succes)
+
+| Întrebare | Rezultat | Concluzie |
 |---|---|---|
 | **RQ1** Baselines | GA 157 (53 %) ≫ Hill Climbing −15 (0 %) ≈ Random Search −65 (0 %); GA e semnificativ mai bun decât ambele (Cliff's δ +0.74 / +0.95) | Folosim GA |
 | **RQ2** Selection | Tournament **k = 5**: 205 (**77 %**); k = 2: 193 (70 %); truncation 0.3: 175 (63 %); roulette: 147 (50 %); rank s = 1.7: 114 (40 %). Semnificativ: tournament k = 5 și k = 2 bat rank | `tournament`, **k = 5** |
 | **RQ3** Crossover | **BLX-0.5**: 236 (**90 %**, std 42 — cea mai mică varianță); neuron-wise 213 (77 %); one-point 196 (80 %); none 177 (60 %); uniform 157 (53 %). Doar BLX-0.5 e semnificativ mai bun decât `none` (p = 0.029) | `blx`, **α = 0.5** |
 | **RQ4** Mutation | **σ = 0.5**: 236 (**90 %**); σ = 0.2: 157 (53 %); σ = 0.1: 124 (43 %); σ = 0.05: 55 (17 %); decădere exponențială (0.3, γ = 0.985, σ_min = 0.02): 88 (20 %). σ = 0.5 bate semnificativ toate celelalte; decăderea e mai slabă decât σ = 0.2 | `gaussian`, **σ = 0.5 constant** |
-| **RQ5** Elitism | rulare începută (`experiments_out/…rq5_elitism`), încă **fără `summary.md`** | în așteptare |
-| **RQ6** Generalizare (seed policy) | încă **fără rezultate** | în așteptare |
+| **RQ5** Elitism | 0: 192 (67 %); 1: 213 (80 %); 2: 157 (53 %); 5: 215 (80 %). Nicio diferență semnificativă (Holm p ≥ 0.08) | Efect mic; rămâne 2 |
+| **RQ6** Generalizare | seed per generație: 157 (53 %) ≫ seed-uri fixe −87 (0 %); δ = +0.87 | `per_generation` obligatoriu |
 
-**Combinația recomandată provizoriu:** `tournament k = 5` + `BLX-α` cu `α = 0.5` + mutație `gaussian` cu `σ = 0.5` constant, `rate = 0.05`, `elitism = 2`, populație 50.
+### RQ11 — confirmare (combinația câștigătorilor) ← **a produs noul default**
 
-**Atenție la interpretare:**
-- Toate experimentele au fost **un singur factor odată**, pornind de la configurația implicită. Combinația de mai sus **nu a fost testată împreună** — interacțiunile sunt posibile (de ex. un σ mare ar putea să nu se potrivească cu BLX) și trebuie o **rulare de confirmare** (30 de rulări, combinația vs. implicit).
-- **σ = 0.5 a fost cea mai mare valoare testată** și cea mai bună: optimul poate fi chiar mai sus (intervalul permis merge până la 2.0), dar nu știm. Merită testate, de pildă, 0.5 / 0.8 / 1.2.
-- Decăderea σ (schedule `exponential`) a fost **slabă** în configurația testată; nu o recomandăm.
-- Rata de succes pe 30 de rulări are incertitudine mare (±10–15 puncte procentuale); diferențele mici între variante vecine nu sunt semnificative (vezi tabelele din `summary.md`).
+| Variantă | Medie ± sd | Mediană | Succes | Pe platformă |
+|---|---|---|---|---|
+| Default (vechi) | 155.6 ± 116.1 | 211.2 | 13 % | 50 % |
+| Recommended σ0.5 | 238.8 ± 40.7 | 248.8 | 20 % | 77 % |
+| Recommended σ0.8 | 242.2 ± 26.3 | 251.9 | 27 % | 79 % |
+| **Recommended + self-adaptive (σ₀=0.5)** | **246.9 ± 20.3** | 247.7 | **37 %** | **82 %** |
+
+Mann–Whitney/Holm: toate cele trei variante recomandate bat Default (p = 0.009 / 0.010 / 0.004; Cliff's δ = −0.47 / −0.46 / −0.51, deci mediu–mare); între ele nu există diferențe semnificative (p = 1). **Concluzie:** câștigătorii individuali se combină bine (media +83…+91, varianța de 3–6× mai mică). Alegem varianta auto-adaptivă (cea mai bună medie, rată de succes și aterizare pe pad, cea mai mică varianță), deși avantajul față de σ constant nu e semnificativ statistic.
+
+### RQ7 — zgomotul evaluării (mai multe terenuri, elite reținute)
+
+| Variantă | Medie ± sd | Mediană | Succes | Pe platformă |
+|---|---|---|---|---|
+| 1 teren | 155.6 ± 116.1 | 211.2 | 13 % | 50 % |
+| 3 terenuri | 150.3 ± 129.3 | 227.3 | 30 % | 52 % |
+| 1 teren, elite reținute | −37.6 ± 90.1 | −70.1 | 0 % | 8 % |
+| 3 terenuri, elite reținute | 28.0 ± 123.4 | −29.1 | 3 % | 21 % |
+
+1 vs 3 terenuri: p = 0.64 (fără diferență). Elitele reținute (fără re-evaluare) sunt **mult mai rele** (δ = +0.80 și +0.57 în favoarea re-evaluării, p < 0.001): scorul „norocos" al unui elit pe un teren vechi îl menține artificial în populație. **Concluzie:** nu schimbăm nimic; `reevaluate_elites = true` rămâne obligatoriu; 3 terenuri costă 3× mai mult per evaluare fără câștig semnificativ la buget egal.
+
+### RQ8 — pas de mutație adaptiv (pornind de la default vechi + σ = 0.5)
+
+| Variantă | Medie ± sd | Mediană | Succes | Pe platformă |
+|---|---|---|---|---|
+| σ = 0.5 constant | 235.8 ± 71.8 | 257.9 | 30 % | 77 % |
+| σ descrescător exp. | 87.7 ± 119.5 | 126.3 | 0 % | 27 % |
+| Self-adaptive (σ₀=0.5) | 224.3 ± 86.6 | 250.9 | 23 % | 74 % |
+| Regula 1/5 (σ₀=0.5) | 242.6 ± 21.5 | 244.0 | 33 % | 79 % |
+
+Constant, self-adaptive și 1/5 sunt statistic echivalente (p ≥ 0.39), toate bat net decăderea exponențială (δ ≈ −0.8…−0.9). **Concluzie:** adaptarea nu bate un σ bine ales, dar reduce varianța (regula 1/5: sd 21 vs 72) și nu mai cere reglaj; în RQ11 varianta self-adaptive a fost cea mai stabilă în combinația completă. Regula 1/5 e o alternativă la fel de bună.
+
+### RQ9 — restart la stagnare
+
+| Variantă | Medie ± sd | Mediană | Succes | Pe platformă |
+|---|---|---|---|---|
+| Fără restart | 155.6 ± 116.1 | 211.2 | 13 % | 50 % |
+| Restart, răbdare 20 | 201.6 ± 87.2 | 229.3 | 3 % | 61 % |
+| Restart, răbdare 40 | 225.3 ± 61.3 | 247.0 | 20 % | 70 % |
+
+Kruskal–Wallis p = 0.063; nicio pereche semnificativă (cel mai bun: răbdare 40, p = 0.071, δ = −0.34). **Concluzie:** tendință pozitivă, dar nesemnificativă pe baza vechiului default; nu e activat implicit (de testat peste noul default).
+
+### RQ10 — modelul cu insule
+
+| Variantă | Medie ± sd | Mediană | Succes | Pe platformă |
+|---|---|---|---|---|
+| 1 insulă | 155.6 ± 116.1 | 211.2 | 13 % | 50 % |
+| 4 insule inel, migrare la 20 | 225.1 ± 45.4 | 233.2 | 20 % | 68 % |
+| 4 insule inel, migrare la 5 | 247.2 ± 17.7 | 248.3 | 20 % | 79 % |
+| 4 insule fără migrare | 179.5 ± 51.0 | 182.2 | 10 % | 38 % |
+
+4 insule cu migrare la 5 generații bat o singură populație (p = 0.003, δ = −0.51) și bat clar varianta fără migrare (δ = +0.81); migrarea la 20 e între ele. **Concluzie:** insulele cu migrare frecventă ajută și reduc mult varianța (sd 18 vs 116), dar **nu au fost testate împreună cu noul default** — recomandat ca opțiune (`islands.count = 4`, `ring`, `migration_interval = 5`), neactivat implicit.
+
+### Ce rămâne de făcut / interpretare
+
+- Rata de succes pe 30 de rulări are incertitudine mare (±10–15 puncte procentuale); criteriul „≥ 90 % pe pad" e sever, de aceea cifrele sunt mici; mediile și „pe platformă" sunt mai informative.
+- Combinația noului default cu insule (RQ10), regula 1/5 (RQ8) sau restart (RQ9) nu a fost măsurată; fiecare a ajutat doar față de vechiul default.
+- Decăderea exponențială a lui σ este în continuare slabă; nu o recomandăm.
+
+### Campion cu noul default
+
+`champions/ga-new-default-p100-s2026.json` (noul default, P = 100, 400 generații, seed 2026), evaluat pe 100 de terenuri noi: **medie 254.2 ± 93.8, 93 % aterizări, 82 % pe platformă** (3 prăbușiri, 1 ieșire din cadru, 3 timeout). Pentru comparație, campionul `ga-tour5-blx-gauss0.8-s1899366873` (vechi): 159.4, 66 % / 28 % pe platformă.
