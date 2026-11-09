@@ -1,0 +1,4 @@
+Variant,Runs,Mean ± std,Median,Min,Max,Success rate,Episodes to solve,Mean time
+Genetic Algorithm,30,156.9 ± 117.2,211.2,-61.0,272.8,53%,8519,376 s
+Hill Climbing,30,-14.6 ± 93.6,-31.1,-158.3,178.1,0%,–,254 s
+Random Search,30,-64.7 ± 30.0,-65.9,-129.1,27.3,0%,–,169 s

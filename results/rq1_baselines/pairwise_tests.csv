@@ -1,0 +1,4 @@
+A,B,U,p_raw,p_holm,cliffs_delta,verdict
+Genetic Algorithm,Hill Climbing,781.0,1.027733258891446e-06,2.055466517782892e-06,0.7355555555555555,Genetic Algorithm better (large)
+Genetic Algorithm,Random Search,876.0,3.158889488129529e-10,9.476668464388588e-10,0.9466666666666667,Genetic Algorithm better (large)
+Hill Climbing,Random Search,575.0,0.06567125768912659,0.06567125768912659,0.2777777777777778,no significant difference
