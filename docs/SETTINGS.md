@@ -39,7 +39,7 @@ Cheile modificabile când rularea e în pauză sunt definite în `config.py` (`T
 
 | Modificabil în pauză | Blocat după Start |
 |---|---|
-| `selection.*`, `crossover.*`, `mutation.*` (inclusiv `schedule`, `sigma_min`, `gamma`, `clip`), `elitism`, `max_generations`, `target_fitness`, `stagnation_generations` | `algorithm`, `population_size`, `seed`, `name`, tot grupul **Network**, tot grupul **Environment**, tot grupul **Evaluation** |
+| `selection.*`, `crossover.*`, `mutation.*` (inclusiv `schedule`, `sigma_min`, `gamma`, `clip`), `restart.*`, `elitism`, `max_generations`, `target_fitness`, `stagnation_generations` | `algorithm`, `population_size`, `seed`, `name`, tot grupul **Network**, tot grupul **Environment**, tot grupul **Evaluation** |
 
 - Schimbările făcute în pauză se aplică **de la începutul generației următoare** (apar evidențiate, cu valoarea veche tăiată; bara de jos arată „N changes apply when you resume", butonul **Discard** le anulează).
 - În timpul rulării efective (Running) toate câmpurile sunt doar de citit.
@@ -174,12 +174,28 @@ Toate modificabile în pauză.
 | **Elites** | `elitism` | 0 – ⌊P/2⌋ | 2 | mereu |
 | **Target fitness** *(Adv.)* | `target_fitness` | Off sau −1000…1000 | Off | Advanced |
 | **Stagnation stop** *(Adv.)* | `stagnation_generations` | Off sau 5 – 1000 | Off | Advanced |
+| **Restart on stagnation** *(Adv.)* | `restart.enabled` | on / off | off | Advanced |
+| **Patience** *(Adv.)* | `restart.patience` | 5 – 1000 | 30 | cu restart pornit |
+| **Keep best** *(Adv.)* | `restart.keep` | 1 – ⌊P/2⌋ | 2 | cu restart pornit |
+| **Cool-down** *(Adv.)* | `restart.min_gap` | Off sau 1 – 1000 | Off (= patience) | cu restart pornit |
 
 Toate modificabile în pauză.
 
 - **Elites** — cei mai buni `N` indivizi ai generației sunt copiați **neschimbați** în generația următoare (ocupă primele `N` locuri); restul `P − N` sunt copii produși prin selecție/crossover/mutație. `0` → o soluție bună se poate pierde; valori mari → diversitate mică. Fitness-ul elitelor se **recalculează** în fiecare generație pe terenul nou (cu *Terrain policy = New each generation* un elitist poate „pierde" locul din cauza terenului, nu din cauza lui).
 - **Target fitness** — se oprește când scorul de **validare** atinge valoarea (verificat doar în generațiile cu validare). În experimente e dezactivat (toate variantele primesc același buget).
 - **Stagnation stop** — se oprește dacă cel mai bun fitness de antrenare (best-ever) nu s-a îmbunătățit de `N` generații. Cu terenuri noi în fiecare generație acest „best" e zgomotos; folosește valori mari.
+
+### Restart on stagnation (restart parțial)
+
+**Ce face.** Dacă scorul de **validare** cel mai bun *de la ultimul restart* nu s-a îmbunătățit de `patience` generații, algoritmul păstrează cei mai buni `keep` indivizi (cel puțin elitele; ordonați după fitness-ul generației, cu prioritate pentru cei care aterizează pe platformă când „solved" cere asta), iar **restul populației este re-inițializat** din aceeași distribuție ca la început (`network.init_scale`). La restart, σ-ul adaptiv se resetează: indivizii noi primesc `mutation.sigma` (self-adaptive), iar σ-ul global al regulii 1/5 revine la valoarea inițială. Generația cu populația re-semănată apare în istoric (`restart = 1` în `stats.csv`, `restarts` în `summary.json`) și ca linie verticală discretă în graficele Progress și Diversity. Campionul (cel mai bun individ validat al rulării) este ținut separat și **nu se pierde niciodată**.
+
+**Dacă validarea e prea rară** (`val_every ≥ patience`), progresul se măsoară pe cel mai bun fitness de antrenare. După un restart contorul pornește de la zero; `min_gap` (implicit = `patience`) este perioada minimă între două restarturi. Funcționează doar pentru GA (nu pentru Hill Climbing / Random Search). Setarea e **separată** de *Stagnation stop*, care **oprește** rularea; dacă `stagnation_generations ≤ patience`, rularea se oprește înainte să apuce să repornească.
+
+**De ce.** În RQ1–RQ4, 10–47 % dintre rulări eșuează: populația converge spre un optim local (rachete care plutesc sau se prăbușesc, scor < 0) și rămâne blocată până la sfârșitul bugetului. Un restart parțial transformă o rulare blocată într-o nouă încercare, fără a pierde cel mai bun individ.
+
+**Compromis.** Dacă `patience` e prea mic, se irosește buget: o populație care progresează lent este distrusă înainte să dea roade, iar indivizii noi (inițializare aleatoare, scor în jur de −300) au nevoie de zeci de generații ca să ajungă din urmă. Dacă e prea mare, un run blocat consumă bugetul înainte de restart. Din acest motiv experimentul `rq9_restart` compară fără restart, `patience = 20` și `patience = 40`.
+
+**Legătură cu literatura.** Este o variantă simplă a strategiilor de restart: IPOP-CMA-ES repornește algoritmul când detectează stagnarea (și mărește populația la fiecare restart), iar CHC al lui Eshelman folosește „cataclysmic mutation": când populația converge, păstrează cel mai bun individ și restul îl reface prin mutații puternice. Aici păstrăm `keep` indivizi și refacem restul din distribuția inițială, fără a mări populația.
 
 ---
 

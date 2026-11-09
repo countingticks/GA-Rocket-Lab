@@ -91,6 +91,15 @@ class EvaluationCfg:
 
 
 @dataclass(frozen=True)
+class RestartCfg:
+    """Partial restart on stagnation (GA only). Off by default. Not the same as `stagnation_generations`, which STOPS the run."""
+    enabled: bool = False
+    patience: int = 30  # generations without improvement of the best validation score (best fitness if validation is too sparse)
+    keep: int = 2  # best individuals kept; at least the elites are kept anyway
+    min_gap: int | None = None  # cool-down in generations after a restart; None = patience
+
+
+@dataclass(frozen=True)
 class NetworkCfg:
     hidden: tuple[int, ...] = (16,)
     activation: str = "tanh"
@@ -114,6 +123,12 @@ class Config:
     elitism: int = 2
     evaluation: EvaluationCfg = field(default_factory=EvaluationCfg)
     network: NetworkCfg = field(default_factory=NetworkCfg)
+    restart: RestartCfg = field(default_factory=RestartCfg)
+
+    @property
+    def restart_gap(self) -> int:
+        """Effective cool-down between two restarts."""
+        return self.restart.patience if self.restart.min_gap is None else self.restart.min_gap
 
     # ---- (de)serialisation -------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -255,6 +270,13 @@ class Config:
             e.append("Max episode steps must be between 200 and 1000.")
         if not 0.0 <= ev.min_on_pad_rate <= 1.0:
             e.append("Minimum on-pad rate must be between 0 and 1.")
+        r = self.restart
+        if not 5 <= r.patience <= 1000:
+            e.append("Restart patience must be between 5 and 1000.")
+        if not 1 <= r.keep <= max(1, self.population_size // 2):
+            e.append(f"Restart keep must be between 1 and {max(1, self.population_size // 2)} (half of the population).")
+        if r.min_gap is not None and not 1 <= r.min_gap <= 1000:
+            e.append("Restart cool-down must be between 1 and 1000.")
         net = self.network
         if not 1 <= len(net.hidden) <= 3:
             e.append("Use 1 to 3 hidden layers.")
@@ -277,7 +299,7 @@ class Config:
 
 
 # ---- tweakable keys (single source of truth for parameter control) ----------------
-TWEAKABLE_PREFIXES = ("selection.", "crossover.", "mutation.")
+TWEAKABLE_PREFIXES = ("selection.", "crossover.", "mutation.", "restart.")
 TWEAKABLE_KEYS = ("elitism", "max_generations", "target_fitness", "stagnation_generations")
 
 
@@ -347,7 +369,7 @@ def _from_plain(cls: type, d: dict[str, Any]) -> Any:
     return cls(**kwargs)
 
 
-_OPTIONAL_TYPES = {"target_fitness": float, "stagnation_generations": int, "clip": float}
+_OPTIONAL_TYPES = {"target_fitness": float, "stagnation_generations": int, "clip": float, "min_gap": int}
 
 
 def _coerce(default: Any, v: Any, name: str = "") -> Any:

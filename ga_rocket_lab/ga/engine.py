@@ -9,7 +9,7 @@ from typing import Callable
 import numpy as np
 
 from ..config import Config, apply_tweaks, is_tweakable
-from ..criteria import champion_better, is_solved
+from ..criteria import champion_better, is_solved, needs_pad
 from ..problems.base import Problem
 from ..sim.snapshot import CRASHED, LANDED, OUT_OF_BOUNDS, TIMEOUT, Snapshot
 from . import baselines
@@ -61,6 +61,12 @@ class Engine:
         self._parent_fit: np.ndarray | None = None  # one_fifth: best-parent fitness of every child of the last breeding
         self._succ = self._trials = self._win_gens = 0  # one_fifth: success counters of the current window
         self.parent: np.ndarray | None = None  # hill climbing
+        # restart on stagnation (cfg.restart); counters are relative to the last restart
+        self._rs_best = -math.inf  # best criterion value (validation score, or best fitness) since the last restart
+        self._rs_improve_gen = 0  # generation of the last improvement of that value (or of the last restart)
+        self._rs_last = -10**9  # generation at which the population was last re-seeded
+        self._rs_due = False  # a restart was decided after the last generation; applied when breeding the next one
+        self._rs_flag = False  # the generation about to be recorded starts with a re-seeded population
         self._pop_ready = False
         self.best_ever = -math.inf
         self.last_improve_gen = 0
@@ -146,6 +152,10 @@ class Engine:
     def _breed(self) -> None:
         cfg, g = self.cfg, self.gen
         assert self.pop is not None and self.fitness is not None
+        if self._rs_due:
+            self._rs_due = False
+            self._restart_population()
+            return
         p, e = cfg.population_size, cfg.elitism
         order = np.argsort(-self.fitness, kind="stable")
         elite = self.pop[order[:e]].copy()
@@ -183,6 +193,53 @@ class Engine:
             idx = order[:e]
             self._carry = (self.fitness[idx].copy(), self.outcomes[idx].copy(),
                            None if self.on_pad is None else self.on_pad[idx].copy())
+
+    def _restart_population(self) -> None:
+        """Keep the `keep` best individuals (at least the elites), re-initialise the rest and reset the adaptive sigma."""
+        cfg, g = self.cfg, self.gen
+        assert self.pop is not None and self.fitness is not None
+        p, m = cfg.population_size, cfg.mutation
+        keep = min(max(cfg.restart.keep, cfg.elitism), p - 1)
+        # same ordering idea as the champion: with the on-pad requirement, on-pad landers first, then fitness
+        if needs_pad(cfg) and self.on_pad is not None and self.outcomes is not None:
+            good = (self.on_pad & (self.outcomes == LANDED)).astype(int)
+            order = np.lexsort((-self.fitness, -good))
+        else:
+            order = np.argsort(-self.fitness, kind="stable")
+        idx = order[:keep]
+        fresh = self.problem.init_population(p - keep, self.rng)
+        self.pop = np.vstack([self.pop[idx].copy(), fresh])
+        self.n_elite_now = keep
+        if self._schedule == "self_adaptive":
+            self.sigmas = np.concatenate([self.sigmas[idx], np.full(p - keep, m.sigma)]) if self.sigmas is not None                 else np.full(p, m.sigma)
+        elif self._schedule == "one_fifth":
+            self.sigma_global = m.sigma
+        self._parent_fit = None
+        self._succ = self._trials = self._win_gens = 0
+        self._carry = None
+        e = cfg.elitism
+        if e and cfg.carries_elites:  # kept individuals are sorted best first, so the first `e` are the elites
+            self._carry = (self.fitness[idx[:e]].copy(), self.outcomes[idx[:e]].copy(),
+                           None if self.on_pad is None else self.on_pad[idx[:e]].copy())
+        self._rs_flag = True
+        self._rs_last = g
+        self._rs_best, self._rs_improve_gen = -math.inf, g
+
+    def _track_restart(self, g: int, best: float, val: float) -> None:
+        """Update the stagnation counter and decide whether the next generation starts from a partial restart."""
+        cfg = self.cfg
+        r = cfg.restart
+        if not r.enabled or cfg.algorithm != "ga":
+            return
+        if cfg.evaluation.val_every >= r.patience:  # validation too sparse to judge stagnation: use the best fitness
+            crit = best
+        else:
+            crit = val
+        if not math.isnan(crit) and crit > self._rs_best:
+            self._rs_best, self._rs_improve_gen = crit, g
+        if (g - self._rs_improve_gen >= r.patience and g - self._rs_last >= cfg.restart_gap
+                and g + 1 < cfg.max_generations):
+            self._rs_due = True
 
     # ---- one generation ---------------------------------------------------------------------
     def training_seeds(self, gen: int) -> list[int]:
@@ -258,8 +315,11 @@ class Engine:
             out_of_bounds=int((oc == OUT_OF_BOUNDS).sum()), timeout=int((oc == TIMEOUT).sum()),
             sigma=sigma, sigma_lo=sig_lo, sigma_hi=sig_hi, wall_time_s=self.active_time,
             on_pad=0 if res.on_pad is None else int((res.on_pad & (oc == LANDED)).sum()),
+            restart=int(self._rs_flag),
         )
+        self._rs_flag = False
         self.history.stats.append(stats)
+        self._track_restart(g, best, val)
         self._adapt_one_fifth(fit)
         self.gen += 1
         self._pop_ready = False

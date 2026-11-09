@@ -338,9 +338,10 @@ class ControlPanel(QWidget):
         return self._add(group, key, lab, row_w, w.isChecked, lambda v: w.setChecked(bool(v)), w.toggled, tip, adv,
                          target=w)
 
-    def _opt(self, group, key, lab, lo, hi, default, step, decimals, is_int, tip, adv=False) -> Field:
+    def _opt(self, group, key, lab, lo, hi, default, step, decimals, is_int, tip, adv=False, visible_fn=None) -> Field:
         w = OptionalSpin(lo, hi, default, step, decimals, is_int)
-        return self._add(group, key, lab, w, w.value, w.set_value, w.changed, tip, adv, target=w.spin)
+        return self._add(group, key, lab, w, w.value, w.set_value, w.changed, tip, adv, target=w.spin,
+                         visible_fn=visible_fn)
 
     def _build(self) -> None:
         g = self._group("Run")
@@ -420,6 +421,18 @@ class ControlPanel(QWidget):
                   "Stop when the validation score reaches this value.", adv=True)
         self._opt(g, "stagnation_generations", "Stagnation stop", 5, 1000, 50, 5, 0, True,
                   "Stop when the best-ever score has not improved for this many generations.", adv=True)
+
+        on = lambda p: bool(p._val("restart.enabled"))  # noqa: E731
+        self._check(g, "restart.enabled", "Restart on stagnation",
+                    "Partial restart: when the best validation score has not improved for 'patience' generations, keep the "
+                    "best few individuals and re-initialise the rest. Different from 'Stagnation stop', which ends the run.",
+                    adv=True)
+        self._spin(g, "restart.patience", "Patience", 5, 1000, "Generations without improvement of the best validation "
+                   "score before a restart.", adv=True, step=5, visible_fn=on)
+        self._spin(g, "restart.keep", "Keep best", 1, 250, "Number of best individuals that survive a restart "
+                   "(at least the elites are always kept).", adv=True, visible_fn=on)
+        self._opt(g, "restart.min_gap", "Cool-down", 1, 1000, 30, 5, 0, True,
+                  "Minimum generations between two restarts. Off = same as patience.", adv=True, visible_fn=on)
 
         g = self._group("Network", collapsed=True)
         hid = QLineEdit()

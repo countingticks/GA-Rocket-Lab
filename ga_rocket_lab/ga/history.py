@@ -40,6 +40,7 @@ class GenerationStats:
     sigma_lo: float = math.nan  # self_adaptive: smallest / largest sigma in the population (NaN for the other schedules)
     sigma_hi: float = math.nan
     on_pad: int = 0  # landed with both legs on the pad (subset of `landed`); absent in runs saved before it existed
+    restart: int = 0  # 1 when this generation's population was partly re-initialised (restart on stagnation)
 
 
 STATS_COLUMNS = [f.name for f in fields(GenerationStats)]
@@ -90,6 +91,11 @@ class RunHistory:
     def tweaked(self) -> bool:
         return bool(self.changes)
 
+    @property
+    def restarts(self) -> list[int]:
+        """Generation indices at which a restart happened (the first generation of the re-seeded population)."""
+        return [s.gen for s in self.stats if s.restart]
+
     def hall_array(self) -> np.ndarray:
         if not self.hall_of_fame:
             return np.zeros((0, 0))
@@ -113,6 +119,7 @@ class RunHistory:
             "best_val_generation": self.best_val_generation,
             "best_val_on_pad": self.best_val_on_pad,
             "tweaked": self.tweaked,
+            "restarts": self.restarts,
             "final_landed_rate": self.final_landed_rate,
             "final_on_pad_rate": self.final_on_pad_rate,
         }

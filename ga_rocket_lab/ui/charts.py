@@ -36,6 +36,21 @@ def _dash(color, width: float, alpha: float, dash=(2, 5)) -> QPen:
     return p
 
 
+def sync_restart_lines(pi, lines: list, stats: list[GenerationStats]) -> None:
+    """Subtle vertical hairlines (INK_4, low alpha) at the generations that started from a partial restart."""
+    gens = [s.gen for s in stats if getattr(s, "restart", 0)]
+    if gens == [ln.value() for ln in lines]:
+        return
+    for ln in lines:
+        pi.removeItem(ln)
+    lines.clear()
+    for g in gens:
+        ln = pg.InfiniteLine(pos=g, angle=90, pen=_pen(theme.INK_4, 1, alpha=0.35))
+        ln.setZValue(-3)
+        pi.addItem(ln, ignoreBounds=True)
+        lines.append(ln)
+
+
 class LegendRow(QWidget):
     """`Best  Average  Solved` row above the plot: short line swatches + 12 px INK_3 text."""
 
@@ -152,6 +167,7 @@ class FitnessChart(_ChartBase):
         self.cross.setVisible(False)
         pi.addItem(self.cross, ignoreBounds=True)
         self._markers: list[tuple[pg.InfiniteLine, pg.TextItem]] = []
+        self._restart_lines: list[pg.InfiniteLine] = []
         self._stats: list[GenerationStats] = []
         self._changes: list[ConfigChange] = []
         self.clickable = False
@@ -178,6 +194,7 @@ class FitnessChart(_ChartBase):
         self._stats = stats
         pi = self.plot.getPlotItem()
         self._set_empty(not stats)
+        sync_restart_lines(pi, self._restart_lines, stats)
         n = len(stats)
         x = np.array([s.gen for s in stats], dtype=float)
         best = np.array([s.best for s in stats], dtype=float)
@@ -289,6 +306,7 @@ class DiversityChart(_ChartBase):
         self.sigma_curve = pi.plot(pen=_dash(theme.FLARE, 1.2, 0.8, (3, 3)))
         self.sigma_curve.setVisible(False)
         self.details = False
+        self._restart_lines: list[pg.InfiniteLine] = []
         self._stats: list[GenerationStats] = []
         self.set_stats([])
 
@@ -299,6 +317,7 @@ class DiversityChart(_ChartBase):
     def set_stats(self, stats: list[GenerationStats]) -> None:
         self._stats = stats
         self._set_empty(not stats)
+        sync_restart_lines(self.plot.getPlotItem(), self._restart_lines, stats)
         x = np.array([s.gen for s in stats], dtype=float)
         y = np.array([s.diversity_std for s in stats], dtype=float)
         self.curve.setData(x, y)

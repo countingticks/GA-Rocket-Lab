@@ -1,0 +1,28 @@
+{
+  "name": "rq9_restart",
+  "question": "Does a partial restart on stagnation rescue runs that get stuck below 0?",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "No restart",
+      "overrides": {}
+    },
+    {
+      "name": "Restart patience 20",
+      "overrides": {
+        "restart.enabled": true,
+        "restart.patience": 20
+      }
+    },
+    {
+      "name": "Restart patience 40",
+      "overrides": {
+        "restart.enabled": true,
+        "restart.patience": 40
+      }
+    }
+  ]
+}
