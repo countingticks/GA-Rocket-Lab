@@ -37,6 +37,8 @@ class GenerationStats:
     wall_time_s: float
     val_on_pad: float = math.nan  # share of the validation terrains that ended landed on the pad (NaN: not validated / n.a.)
     champ_val_on_pad: float = math.nan  # validation on-pad rate of the run's champion so far (NaN: none / n.a.)
+    sigma_lo: float = math.nan  # self_adaptive: smallest / largest sigma in the population (NaN for the other schedules)
+    sigma_hi: float = math.nan
     on_pad: int = 0  # landed with both legs on the pad (subset of `landed`); absent in runs saved before it existed
 
 

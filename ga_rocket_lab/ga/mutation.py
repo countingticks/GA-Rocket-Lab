@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from ..config import MutationCfg
@@ -19,6 +21,27 @@ def sigma_at(cfg: MutationCfg, gen: int, max_generations: int) -> float:
     if cfg.schedule == "exponential":
         return max(cfg.sigma_min, cfg.sigma * cfg.gamma ** gen)
     return cfg.sigma
+
+
+def resolve_tau(cfg: MutationCfg, n_genes: int) -> float:
+    """Learning rate of the self-adaptive sigma: cfg.tau, or 1/sqrt(n) when tau = 0 (Schwefel's recommendation)."""
+    return cfg.tau if cfg.tau > 0 else 1.0 / math.sqrt(max(1, n_genes))
+
+
+def clamp_sigma(cfg: MutationCfg, sigma):
+    return np.clip(sigma, cfg.sigma_min, cfg.sigma_max)
+
+
+def self_adapt_sigma(parent_sigma: np.ndarray, rng: np.random.Generator, cfg: MutationCfg, n_genes: int) -> np.ndarray:
+    """Uncorrelated log-normal step-size mutation: sigma' = sigma * exp(tau * N(0, 1)), clamped to [sigma_min, sigma_max]."""
+    tau = resolve_tau(cfg, n_genes)
+    return clamp_sigma(cfg, parent_sigma * np.exp(tau * rng.standard_normal(parent_sigma.shape)))
+
+
+def one_fifth_update(sigma: float, success_rate: float, cfg: MutationCfg) -> float:
+    """Rechenberg's 1/5 rule: more than 20 % successful offspring -> larger steps pay off (sigma / c), else shrink (sigma * c)."""
+    new = sigma / cfg.c if success_rate > 0.2 else sigma * cfg.c
+    return float(clamp_sigma(cfg, new))
 
 
 def gaussian(pop, rng, cfg, sigma, init_scale):
@@ -45,8 +68,10 @@ MUTATION: dict[str, OperatorSpec] = {
 
 
 def mutate(pop: np.ndarray, rng: np.random.Generator, cfg: MutationCfg, gen: int, max_generations: int,
-           init_scale: float) -> np.ndarray:
-    sigma = sigma_at(cfg, gen, max_generations)
+           init_scale: float, sigma: float | np.ndarray | None = None) -> np.ndarray:
+    """`sigma` overrides the schedule: a float (global) or an (n, 1) array (one step size per row, self-adaptive)."""
+    if sigma is None:
+        sigma = sigma_at(cfg, gen, max_generations)
     out = MUTATION[cfg.method].fn(pop, rng, cfg, sigma, init_scale)
     if cfg.clip is not None:
         out = np.clip(out, -cfg.clip, cfg.clip)

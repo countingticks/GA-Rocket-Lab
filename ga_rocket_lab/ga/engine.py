@@ -16,7 +16,7 @@ from . import baselines
 from .crossover import crossover_pairs
 from .diversity import mean_gene_std, mean_pairwise_distance
 from .history import ConfigChange, GenerationStats, RunHistory
-from .mutation import mutate, sigma_at
+from .mutation import mutate, one_fifth_update, self_adapt_sigma, sigma_at
 from .selection import SELECTION
 
 VAL_SEED_BASE = 1_000_000
@@ -55,6 +55,11 @@ class Engine:
         self.on_pad: np.ndarray | None = None
         self._carry: tuple[np.ndarray, np.ndarray, np.ndarray | None] | None = None  # elites' (fitness, outcome, on_pad)
         self.n_elite_now = 0  # how many leading rows of `pop` are elites carried over unchanged
+        # adaptive sigma (schedules "self_adaptive" / "one_fifth"); kept next to the genome, never inside it
+        self.sigmas: np.ndarray | None = None  # self_adaptive: one sigma per row of `pop`
+        self.sigma_global: float | None = None  # one_fifth: the current global sigma
+        self._parent_fit: np.ndarray | None = None  # one_fifth: best-parent fitness of every child of the last breeding
+        self._succ = self._trials = self._win_gens = 0  # one_fifth: success counters of the current window
         self.parent: np.ndarray | None = None  # hill climbing
         self._pop_ready = False
         self.best_ever = -math.inf
@@ -119,9 +124,24 @@ class Engine:
         elif g == 0:
             self.pop = self.problem.init_population(p, self.rng)
             self.n_elite_now = 0
+            self.sigmas = self.sigma_global = None
+            self._sync_sigmas()
         else:
             self._breed()
         self._pop_ready = True
+
+    @property
+    def _schedule(self) -> str:
+        return self.cfg.mutation.schedule if self.cfg.algorithm == "ga" else "constant"
+
+    def _sync_sigmas(self) -> None:
+        """Make sure the adaptive state matches the current schedule/population (first use, or a tweak made mid-run)."""
+        sched, m = self._schedule, self.cfg.mutation
+        if sched == "self_adaptive":
+            if self.sigmas is None or len(self.sigmas) != len(self.pop):
+                self.sigmas = np.full(len(self.pop), m.sigma)
+        elif sched == "one_fifth" and self.sigma_global is None:
+            self.sigma_global = m.sigma
 
     def _breed(self) -> None:
         cfg, g = self.cfg, self.gen
@@ -135,7 +155,27 @@ class Engine:
         p1, p2 = self.pop[parents[:half]], self.pop[parents[half:]]
         c1, c2 = crossover_pairs(p1, p2, self.rng, cfg.crossover, self.gid)
         children = np.vstack([c1, c2])[:n_children]
-        children = mutate(children, self.rng, cfg.mutation, g, cfg.max_generations, self.problem.init_scale)
+        sched = self._schedule
+        self._parent_fit = None
+        self._sync_sigmas()
+        if sched == "self_adaptive":
+            # child sigma: parents' average after crossover (own parent's sigma without crossover), then log-normal mutation
+            s1, s2 = self.sigmas[parents[:half]], self.sigmas[parents[half:]]
+            if cfg.crossover.method == "none":
+                cs = np.concatenate([s1, s2])[:n_children]
+            else:
+                cs = np.concatenate([(s1 + s2) / 2, (s1 + s2) / 2])[:n_children]
+            cs = self_adapt_sigma(cs, self.rng, cfg.mutation, self.problem.n_genes)
+            children = mutate(children, self.rng, cfg.mutation, g, cfg.max_generations, self.problem.init_scale,
+                              sigma=cs[:, None])
+            self.sigmas = np.concatenate([self.sigmas[order[:e]], cs])  # elites keep their sigma
+        elif sched == "one_fifth":
+            pf = np.maximum(self.fitness[parents[:half]], self.fitness[parents[half:]])
+            self._parent_fit = np.concatenate([pf, pf])[:n_children]
+            children = mutate(children, self.rng, cfg.mutation, g, cfg.max_generations, self.problem.init_scale,
+                              sigma=self.sigma_global)
+        else:
+            children = mutate(children, self.rng, cfg.mutation, g, cfg.max_generations, self.problem.init_scale)
         self.pop = np.vstack([elite, children]) if e else children
         self.n_elite_now = e
         self._carry = None
@@ -192,6 +232,7 @@ class Engine:
         if g % cfg.evaluation.val_every == 0 or g + 1 >= cfg.max_generations:
             val = self._validate(self.pop[best_idx], g)
 
+        sig_lo = sig_hi = math.nan
         if cfg.algorithm == "hill_climbing":
             self.parent = baselines.hill_climbing_update(self.pop, fit)
             div_std = div_dist = math.nan
@@ -201,6 +242,10 @@ class Engine:
             div_std = mean_gene_std(self.pop)
             div_dist = mean_pairwise_distance(self.pop, drng)
             sigma = sigma_at(cfg.mutation, g, cfg.max_generations) if cfg.algorithm == "ga" else math.nan
+            if self._schedule == "self_adaptive" and self.sigmas is not None:
+                sigma, sig_lo, sig_hi = float(self.sigmas.mean()), float(self.sigmas.min()), float(self.sigmas.max())
+            elif self._schedule == "one_fifth" and self.sigma_global is not None:
+                sigma = self.sigma_global
         oc = res.outcomes
         self.active_time += time.perf_counter() - t0 - (self.paused_time - pause0)
         stats = GenerationStats(
@@ -211,10 +256,11 @@ class Engine:
             diversity_dist=div_dist, evals_total=self.evals_total, env_steps_total=self.env_steps_total,
             landed=int((oc == LANDED).sum()), crashed=int((oc == CRASHED).sum()),
             out_of_bounds=int((oc == OUT_OF_BOUNDS).sum()), timeout=int((oc == TIMEOUT).sum()),
-            sigma=sigma, wall_time_s=self.active_time,
+            sigma=sigma, sigma_lo=sig_lo, sigma_hi=sig_hi, wall_time_s=self.active_time,
             on_pad=0 if res.on_pad is None else int((res.on_pad & (oc == LANDED)).sum()),
         )
         self.history.stats.append(stats)
+        self._adapt_one_fifth(fit)
         self.gen += 1
         self._pop_ready = False
 
@@ -227,6 +273,20 @@ class Engine:
         elif cfg.stagnation_generations is not None and g - self.last_improve_gen >= cfg.stagnation_generations:
             self.done, self.stop_reason = True, "stagnation"
         return stats
+
+    def _adapt_one_fifth(self, fit: np.ndarray) -> None:
+        """Rechenberg 1/5 rule: success = child fitter than its better parent; every `adapt_every` generations adjust sigma."""
+        m = self.cfg.mutation
+        if self._schedule != "one_fifth" or self._parent_fit is None:
+            return
+        child_fit = fit[len(fit) - len(self._parent_fit):]
+        self._succ += int((child_fit > self._parent_fit).sum())
+        self._trials += len(child_fit)
+        self._win_gens += 1
+        if self._win_gens >= m.adapt_every:
+            assert self.sigma_global is not None
+            self.sigma_global = one_fifth_update(self.sigma_global, self._succ / max(1, self._trials), m)
+            self._succ = self._trials = self._win_gens = 0
 
     def _validate(self, genome: np.ndarray, g: int) -> float:
         n = self.cfg.evaluation.val_episodes

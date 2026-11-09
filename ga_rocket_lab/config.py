@@ -21,7 +21,8 @@ PROBLEMS = ("lunar_lander", "cartpole", "rastrigin")
 SELECTION_METHODS = ("roulette", "rank", "tournament", "truncation", "random")
 CROSSOVER_METHODS = ("none", "one_point", "two_point", "uniform", "arithmetic", "blx", "sbx", "neuron")
 MUTATION_METHODS = ("gaussian", "uniform_reset", "none")
-SIGMA_SCHEDULES = ("constant", "linear", "exponential")
+SIGMA_SCHEDULES = ("constant", "linear", "exponential", "self_adaptive", "one_fifth")
+ADAPTIVE_SCHEDULES = ("self_adaptive", "one_fifth")
 SEED_POLICIES = ("per_generation", "fixed")
 ACTIVATIONS = ("tanh", "relu")
 
@@ -62,6 +63,11 @@ class MutationCfg:
     sigma_min: float = 0.01
     gamma: float = 0.99
     clip: float | None = None  # w_max; None = no clipping
+    # --- adaptive sigma (schedule "self_adaptive" / "one_fifth"); ignored by the other schedules -------------------
+    sigma_max: float = 1.0  # upper clamp of sigma
+    tau: float = 0.0  # self_adaptive learning rate; 0 = auto, 1/sqrt(n_genes)
+    adapt_every: int = 5  # one_fifth: generations between two sigma updates
+    c: float = 0.85  # one_fifth: sigma /= c when success > 1/5, sigma *= c otherwise
 
 
 @dataclass(frozen=True)
@@ -218,6 +224,16 @@ class Config:
             e.append("sigma_min must be positive and not larger than sigma.")
         if not 0.0 < self.mutation.gamma <= 1.0:
             e.append("gamma must be in (0, 1].")
+        if not self.mutation.sigma_min <= self.mutation.sigma_max <= 5.0:
+            e.append("sigma_max must be between sigma_min and 5.")
+        if self.mutation.schedule in ADAPTIVE_SCHEDULES and self.mutation.sigma > self.mutation.sigma_max:
+            e.append("sigma must not be larger than sigma_max for the adaptive schedules.")
+        if not 0.0 <= self.mutation.tau <= 2.0:
+            e.append("tau must be between 0 (auto) and 2.")
+        if not 1 <= self.mutation.adapt_every <= 100:
+            e.append("adapt_every must be between 1 and 100.")
+        if not 0.5 <= self.mutation.c < 1.0:
+            e.append("c must be in [0.5, 1).")
         if self.mutation.clip is not None and self.mutation.clip <= 0:
             e.append("Gene clip w_max must be positive.")
         if not 0 <= self.elitism <= self.population_size // 2:

@@ -138,9 +138,13 @@ Se aplică **copiilor** după crossover (elitele nu se mută).
 | **Method** | `mutation.method` | gaussian / uniform_reset / none | `gaussian` | mereu |
 | **Rate** | `mutation.rate` | 0 – 1 | 0.05 | nu la `none` |
 | **Strength σ** | `mutation.sigma` | 0.001 – 2.0 | 0.2 | doar `gaussian` |
-| **σ schedule** *(Adv.)* | `mutation.schedule` | constant / linear / exponential | `constant` | Advanced |
-| **σ min** *(Adv.)* | `mutation.sigma_min` | 0.0005 – 2.0 (și ≤ σ) | 0.01 | Advanced |
-| **Decay γ** *(Adv.)* | `mutation.gamma` | 0.5 – 1.0 | 0.99 | Advanced |
+| **σ schedule** *(Adv.)* | `mutation.schedule` | constant / linear / exponential / self_adaptive / one_fifth | `constant` | Advanced |
+| **σ min** *(Adv.)* | `mutation.sigma_min` | 0.0005 – 2.0 (și ≤ σ) | 0.01 | Advanced, nu la `constant` |
+| **Decay γ** *(Adv.)* | `mutation.gamma` | 0.5 – 1.0 | 0.99 | doar `exponential` |
+| **σ max** *(Adv.)* | `mutation.sigma_max` | σ_min – 5.0 (și ≥ σ) | 1.0 | `self_adaptive`, `one_fifth` |
+| **Learning rate τ** *(Adv.)* | `mutation.tau` | 0 – 2 (0 = automat) | 0 → 1/√n | doar `self_adaptive` |
+| **Adapt every** *(Adv.)* | `mutation.adapt_every` | 1 – 100 | 5 | doar `one_fifth` |
+| **Factor c** *(Adv.)* | `mutation.c` | 0.5 – 0.99 | 0.85 | doar `one_fifth` |
 | **Clip genes** *(Adv.)* | `mutation.clip` (`w_max`) | 0.1 – 100, sau Off (`None`) | Off | Advanced |
 
 Toate modificabile în pauză.
@@ -152,7 +156,11 @@ Toate modificabile în pauză.
   - `constant`: `σ(gen) = σ`.
   - `linear`: `σ(gen) = σ + (σ_min − σ) · min(1, gen / max_generations)` — scade liniar până la `σ_min` la final.
   - `exponential`: `σ(gen) = max(σ_min, σ · γ^gen)` — `γ` e factorul de scădere per generație. La γ = 0.99 σ se înjumătățește la ~70 de generații; la γ = 0.985 și 400 de generații ajunge la `σ_min`.
-  - `σ min` contează doar la schedule-urile cu scădere; `Decay γ` doar la `exponential`. *Capcană:* o scădere rapidă face populația să „înghețe" înainte să fi găsit o strategie bună (exact ce arată experimentul RQ4).
+  - `σ min` contează la toate schedule-urile în afară de `constant`; `Decay γ` doar la `exponential`. *Capcană:* o scădere rapidă face populația să „înghețe" înainte să fi găsit o strategie bună (exact ce arată experimentul RQ4).
+  - `self_adaptive` — **auto-adaptare σ** (strategii evolutive, Schwefel; Beyer & Schwefel 2002, *Evolution strategies – A comprehensive introduction*). Fiecare individ `i` poartă propriul `σ_i`, stocat **lângă genom** (nu printre cele 212 de gene; formatul rețelei/campionului nu se schimbă). Inițial `σ_i = σ`. La reproducere: `σ' = σ_părinte · exp(τ · N(0,1))`, cu `τ = 1/√n` (n = numărul de gene, 212 → τ ≈ 0,069; `τ = 0` în config = automat), apoi `σ'` se limitează la `[σ_min, σ_max]` și genele copilului se mută cu `σ'`. La crossover `σ_părinte` = **media** `σ` ai celor doi părinți (fără crossover, copilul moștenește `σ` al părintelui său). **Elitele își păstrează `σ`**. Istoricul salvează `σ` mediu pe generație (curba din graficul Diversity) plus minim/maxim (`sigma_lo`, `sigma_hi`).
+  - `one_fifth` — **regula 1/5 a succesului** (Rechenberg, 1973, *Evolutionsstrategie*), `σ` global. Succes = un copil mai bun decât cel mai bun dintre părinții săi (fitness-ul părinților e cel din generația anterioară; cu mai multe terenuri comparația rămâne zgomotoasă, dar e imparțială). La fiecare `adapt_every` generații se calculează rata de succes din toți copiii fereastrei: dacă `> 0,2` → `σ ← σ / c` (pași mai mari, mutația merge bine), altfel `σ ← σ · c`, cu `c = 0.85`, limitat la `[σ_min, σ_max]`. `σ` din setări e valoarea inițială.
+  - Ambele funcționează doar la `gaussian` și la algoritmul GA (Hill Climbing folosește `σ` constant); pot fi schimbate și în pauză.
+  - **De ce a mers prost decăderea exponențială în RQ4** (88 față de 236 la σ = 0.5 constant): programul `σ(gen)` e „orb" — scade după un calendar fix, indiferent de progres, și după ~150 de generații pașii sunt prea mici ca populația să mai găsească o strategie de aterizare; explorarea se termină prea devreme. La **auto-adaptare** evoluția însăși alege `σ`: indivizii buni sunt cei ale căror `σ` produc copii buni, deci `σ` bun se răspândește odată cu genomul și crește din nou dacă pașii mari sunt utili. La **1/5** `σ` urmărește progresul real (scade doar când copiii nu mai reușesc). Comparația este experimentul **RQ8** (`presets/rq8_adaptive_sigma.json`).
 - **Clip genes** — după mutație (indiferent de metodă) fiecare genă se limitează la `[−w_max, w_max]`. Previne greutăți uriașe care saturează `tanh`; `Off` = fără limită. Valori mici (< 1) pot strangula rețeaua.
 
 **Regula generală:** `σ` și `rate` mari = explorare (risc de a strica soluțiile bune); mici = exploatare fină (risc de blocare într-un optim local). Hill Climbing folosește aceste setări la fel.

@@ -1,0 +1,45 @@
+{
+  "name": "rq8_adaptive_sigma",
+  "question": "Does adapting the mutation step size beat a well-tuned constant sigma?",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "σ=0.5 constant",
+      "overrides": {
+        "mutation.sigma": 0.5
+      }
+    },
+    {
+      "name": "σ exp. decay",
+      "overrides": {
+        "mutation.sigma": 0.3,
+        "mutation.schedule": "exponential",
+        "mutation.gamma": 0.985,
+        "mutation.sigma_min": 0.02
+      }
+    },
+    {
+      "name": "Self-adaptive (σ0=0.5)",
+      "overrides": {
+        "mutation.sigma": 0.5,
+        "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02,
+        "mutation.sigma_max": 1.0
+      }
+    },
+    {
+      "name": "1/5 rule (σ0=0.5)",
+      "overrides": {
+        "mutation.sigma": 0.5,
+        "mutation.schedule": "one_fifth",
+        "mutation.sigma_min": 0.02,
+        "mutation.sigma_max": 1.0,
+        "mutation.adapt_every": 5,
+        "mutation.c": 0.85
+      }
+    }
+  ]
+}

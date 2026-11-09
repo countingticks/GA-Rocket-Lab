@@ -391,13 +391,26 @@ class ControlPanel(QWidget):
                    visible_fn=lambda p: p._val("mutation.method") != "none")
         self._spin(g, "mutation.sigma", "Strength σ", 0.001, 2.0, "σ — " + MUTATION["gaussian"].params[1].tooltip, step=0.01,
                    decimals=3, visible_fn=lambda p: p._val("mutation.method") == "gaussian")
+        sched = lambda *names: (lambda p: p._val("mutation.schedule") in names)  # noqa: E731
         self._combo(g, "mutation.schedule", "σ schedule", [("constant", "Constant"), ("linear", "Linear"),
-                                                          ("exponential", "Exponential")],
-                    "How σ changes over the generations: constant, linear decay to σ_min, or exponential decay.", adv=True)
-        self._spin(g, "mutation.sigma_min", "σ min", 0.0005, 2.0, "σ_min — lower bound of σ for the decay schedules.",
-                   adv=True, step=0.005, decimals=4)
+                                                          ("exponential", "Exponential"),
+                                                          ("self_adaptive", "Self-adaptive"), ("one_fifth", "1/5 success rule")],
+                    "How σ changes: constant; linear or exponential decay to σ_min; self-adaptive (every individual evolves "
+                    "its own σ); 1/5 success rule (one global σ, grown or shrunk from the success rate of the offspring).",
+                    adv=True)
+        self._spin(g, "mutation.sigma_min", "σ min", 0.0005, 2.0, "σ_min — lower bound of σ for the decay and adaptive schedules.",
+                   adv=True, step=0.005, decimals=4, visible_fn=lambda p: p._val("mutation.schedule") != "constant")
         self._spin(g, "mutation.gamma", "Decay γ", 0.5, 1.0, "γ — per-generation decay factor of the exponential schedule.",
-                   adv=True, step=0.005, decimals=3)
+                   adv=True, step=0.005, decimals=3, visible_fn=sched("exponential"))
+        self._spin(g, "mutation.sigma_max", "σ max", 0.01, 5.0, "σ_max — upper bound of σ for the adaptive schedules.",
+                   adv=True, step=0.05, decimals=2, visible_fn=sched("self_adaptive", "one_fifth"))
+        self._spin(g, "mutation.tau", "Learning rate τ", 0.0, 2.0,
+                   "τ — σ' = σ·exp(τ·N(0,1)). 0 = automatic, 1/√n for n genes.", adv=True, step=0.01, decimals=3,
+                   visible_fn=sched("self_adaptive"))
+        self._spin(g, "mutation.adapt_every", "Adapt every", 1, 100, "Generations between two σ updates of the 1/5 rule.",
+                   adv=True, step=1, visible_fn=sched("one_fifth"))
+        self._spin(g, "mutation.c", "Factor c", 0.5, 0.99, "c — σ is divided by c when more than 1/5 of the offspring beat "
+                   "their parent, multiplied by c otherwise.", adv=True, step=0.01, decimals=2, visible_fn=sched("one_fifth"))
         self._opt(g, "mutation.clip", "Clip genes", 0.1, 100.0, 5.0, 0.5, 2, False,
                   "Limit every weight to [-w_max, w_max] after mutation.", adv=True)
 
