@@ -39,7 +39,7 @@ Cheile modificabile când rularea e în pauză sunt definite în `config.py` (`T
 
 | Modificabil în pauză | Blocat după Start |
 |---|---|
-| `selection.*`, `crossover.*`, `mutation.*` (inclusiv `schedule`, `sigma_min`, `gamma`, `clip`), `restart.*`, `elitism`, `max_generations`, `target_fitness`, `stagnation_generations` | `algorithm`, `population_size`, `seed`, `name`, tot grupul **Network**, tot grupul **Environment**, tot grupul **Evaluation** |
+| `selection.*`, `crossover.*`, `mutation.*` (inclusiv `schedule`, `sigma_min`, `gamma`, `clip`), `restart.*`, `elitism`, `max_generations`, `target_fitness`, `stagnation_generations` | `algorithm`, `population_size`, `seed`, `name`, tot grupul **Network**, tot grupul **Environment**, tot grupul **Evaluation**, tot grupul **Islands** |
 
 - Schimbările făcute în pauză se aplică **de la începutul generației următoare** (apar evidențiate, cu valoarea veche tăiată; bara de jos arată „N changes apply when you resume", butonul **Discard** le anulează).
 - În timpul rulării efective (Running) toate câmpurile sunt doar de citit.
@@ -196,6 +196,32 @@ Toate modificabile în pauză.
 **Compromis.** Dacă `patience` e prea mic, se irosește buget: o populație care progresează lent este distrusă înainte să dea roade, iar indivizii noi (inițializare aleatoare, scor în jur de −300) au nevoie de zeci de generații ca să ajungă din urmă. Dacă e prea mare, un run blocat consumă bugetul înainte de restart. Din acest motiv experimentul `rq9_restart` compară fără restart, `patience = 20` și `patience = 40`.
 
 **Legătură cu literatura.** Este o variantă simplă a strategiilor de restart: IPOP-CMA-ES repornește algoritmul când detectează stagnarea (și mărește populația la fiecare restart), iar CHC al lui Eshelman folosește „cataclysmic mutation": când populația converge, păstrează cel mai bun individ și restul îl reface prin mutații puternice. Aici păstrăm `keep` indivizi și refacem restul din distribuția inițială, fără a mări populația.
+
+### Islands (modelul insulelor)
+
+Grup **Advanced**, restrâns implicit, **blocat după Start** (structural). Doar pentru GA.
+
+| UI | Cheie | Interval | Implicit | Vizibil |
+|---|---|---|---|---|
+| **Islands** | `islands.count` | 1 – 8 | 1 (= populație obișnuită) | Advanced |
+| **Migrate every** | `islands.migration_interval` | 1 – 100000 generații | 20 | cu ≥ 2 insule |
+| **Migrants** | `islands.migrants` | 1 – ⌊(insula cea mai mică)/2⌋ | 2 | cu ≥ 2 insule |
+| **Topology** | `islands.topology` | `ring` / `random` | `ring` | cu ≥ 2 insule |
+| — | `islands.migrant_policy` | `best_replace_worst` (singura variantă) | `best_replace_worst` | doar în JSON |
+
+**Ce face.** Populația totală `population_size` este împărțită în `count` sub-populații (insule) care evoluează **separat**: selecția, crossover-ul, mutația (inclusiv σ-ul adaptiv: σ per individ la self-adaptive, un σ global **pentru fiecare insulă** la regula 1/5), elitismul și restartul (dacă e pornit) acționează numai în interiorul insulei. Împărțirea e cât mai egală: dacă `P` nu se împarte exact, primele `P mod count` insule primesc câte un individ în plus (ex. `P = 50`, 4 insule → 13, 13, 12, 12). Fiecare insulă trebuie să aibă cel puțin 4 indivizi. **Elitismul e per insulă**: `elitism = 2` cu 4 insule păstrează 8 elitiști în total. Restartul unei insule se decide pe cel mai bun fitness de antrenare al *acelei insule* (validarea se face doar pe individul cel mai bun global), iar restartul unei insule nu le atinge pe celelalte.
+
+Din `migration_interval` în `migration_interval` generații are loc o **migrare**: fiecare insulă își trimite copii ale celor mai buni `migrants` indivizi către o insulă vecină, unde îi **înlocuiesc pe cei mai slabi** `migrants` indivizi (migranții își păstrează fitness-ul și σ-ul; sursa nu pierde nimic). Topologii: **ring** (insula `i` → `i+1`, ciclic) și **random** (un ciclu aleatoriu nou la fiecare migrare; fiecare insulă primește exact de la o insulă). Migrarea are loc înainte de reproducerea generației cu indexul multiplu de `interval`, deci migranții pot deveni imediat părinți sau elitiști.
+
+**Buget și vizualizare.** Toate insulele sunt simulate **împreună**, în aceeași generație și pe **aceleași terenuri** (numere aleatoare comune), deci comparația între insule e corectă, iar numărul de episoade pe generație este cel al unei populații de mărime `P` (cu `Re-evaluate elites` oprit, se scad elitiștii *tuturor* insulelor). Cu `count = 1` comportamentul este identic bit cu bit cu cel de dinainte. În scenă, cu 2+ insule rachetele (mulțimea și elitiștii) sunt colorate discret în funcție de insulă (paletă mută `theme.ISLANDS`); în graficul Progress apar linii subțiri cu cel mai bun fitness al fiecărei insule, iar legenda spune „N islands". Campionul este **global**: cel mai bun individ validat din toate insulele, cu aceeași regulă care ține cont de aterizarea pe platformă. În `stats.csv`: `migration` (1 la generațiile evaluate imediat după o migrare), `isl_best` și `isl_mean` (valori separate prin `;`, câte una per insulă); `summary.json` are `islands` și `migrations`. Rulările vechi (fără aceste coloane) se încarcă normal.
+
+**De ce.** O populație unică converge repede spre primul optim local găsit, iar în RQ1–RQ4 rezultatul depinde mult de seed. Insulele izolează mai multe „încercări" independente în aceeași rulare: fiecare explorează alt bazin de atracție, deci **diversitatea globală rămâne mare mai mult timp**, iar probabilitatea ca *toate* insulele să se blocheze într-un optim prost este mai mică decât probabilitatea ca una singură să se blocheze (mai puțină dependență de seed). Migrarea rară răspândește soluțiile bune fără să uniformizeze populațiile.
+
+**Efectul intervalului de migrare.** Interval **foarte mic** (la fiecare 1–2 generații) → insulele se amestecă constant, iar sistemul se comportă ca o singură populație mare (cu elitism în plus), pierzând avantajul diversității. Interval **foarte mare / niciodată** → `count` rulări independente cu populația `P/count` fiecare: diversitate maximă, dar fără ca vreo insulă să profite de progresul alteia, iar populațiile mici converg mai greu. Valorile intermediare (ex. 10–20 generații) sunt compromisul clasic; de aceea `rq10_islands` compară 1 insulă, 4 insule cu interval 20, 4 insule cu interval 5 și 4 insule fără migrare (interval 100000), toate cu aceeași populație totală și același buget de episoade.
+
+**Compromis.** Insulele mici (`P/count` mic) au presiune de selecție și diversitate internă mai slabe și sunt mai afectate de zgomotul evaluării; de aceea nu merită mai multe insule decât permite populația (≥ 10–12 indivizi/insulă este rezonabil).
+
+**Literatura.** Modelul insulelor (GA paralel cu granulație grosieră) este descris de Whitley, Rana și Heckendorn, *The Island Model Genetic Algorithm: On Separability, Population Size and Convergence* (Journal of Computing and Information Technology, 1999), și în lucrările timpurii ale lui Whitley și Starkweather (Genitor II, 1990); sinteza clasică este Cantú-Paz, *A Survey of Parallel Genetic Algorithms* (Calculateurs Parallèles, 10(2), 1998), care discută topologiile, rata și intervalul de migrare, politica de selecție a migranților și efectul asupra calității soluției.
 
 ---
 

@@ -321,12 +321,13 @@ class ControlPanel(QWidget):
         return self._add(group, key, lab, w, lambda: (int(w.value()) if is_int else float(w.value())), w.setValue,
                          w.valueChanged, tip, adv, visible_fn=visible_fn, pair_with=pair_with)
 
-    def _combo(self, group, key, lab, items: list[tuple[str, str]], tip, adv=False) -> Field:
+    def _combo(self, group, key, lab, items: list[tuple[str, str]], tip, adv=False, visible_fn=None) -> Field:
         w = Combo()
         for k, text in items:
             w.addItem(text, k)
         return self._add(group, key, lab, w, lambda: w.currentData(),
-                         lambda v: w.setCurrentIndex(max(0, w.findData(v))), w.currentIndexChanged, tip, adv)
+                         lambda v: w.setCurrentIndex(max(0, w.findData(v))), w.currentIndexChanged, tip, adv,
+                         visible_fn=visible_fn)
 
     def _check(self, group, key, lab, tip, adv=False) -> Field:
         w = CheckBox("switch")
@@ -433,6 +434,21 @@ class ControlPanel(QWidget):
                    "(at least the elites are always kept).", adv=True, visible_fn=on)
         self._opt(g, "restart.min_gap", "Cool-down", 1, 1000, 30, 5, 0, True,
                   "Minimum generations between two restarts. Off = same as patience.", adv=True, visible_fn=on)
+
+        g = self._group("Islands", collapsed=True)
+        multi = lambda p: (p._val("islands.count") or 1) > 1  # noqa: E731
+        self._spin(g, "islands.count", "Islands", 1, 8,
+                   "Number of islands (sub-populations). 1 = one ordinary population. The total population is split evenly; "
+                   "selection, crossover, mutation, elites and restart act inside each island.", adv=True)
+        self._spin(g, "islands.migration_interval", "Migrate every", 1, 100000,
+                   "Generations between two migrations. Very small = almost one population; never = independent runs.",
+                   adv=True, visible_fn=multi)
+        self._spin(g, "islands.migrants", "Migrants", 1, 125,
+                   "Best individuals each island sends to its neighbour; they replace the neighbour's worst.",
+                   adv=True, visible_fn=multi)
+        self._combo(g, "islands.topology", "Topology", [("ring", "Ring"), ("random", "Random cycle")],
+                    "Ring: island i sends to island i+1. Random cycle: a new random ring at every migration.",
+                    adv=True, visible_fn=multi)
 
         g = self._group("Network", collapsed=True)
         hid = QLineEdit()
@@ -646,6 +662,9 @@ class ControlPanel(QWidget):
             if abs(pr.gravity + 10.0) > 1e-9:
                 parts.append(f"g {pr.gravity:.1f}".replace("-", "−"))
             return " · ".join(parts)
+        if name == "Islands":
+            i = cfg.islands
+            return f"{i.count} · every {i.migration_interval}" if i.count > 1 else "Off"
         if name == "Evaluation":
             e = cfg.evaluation
             return f"{e.episodes_per_eval} · {e.val_every} · {e.val_episodes}"
@@ -707,6 +726,7 @@ class ControlPanel(QWidget):
             if tweak:
                 g.set_collapsed(False)
         self.groups["Evaluation"].setVisible(self.advanced and not tweak)
+        self.groups["Islands"].setVisible(self.advanced and not tweak)
         first = True
         for g in self.groups.values():
             if g.isVisibleTo(self):

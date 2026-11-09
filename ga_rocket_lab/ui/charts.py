@@ -168,6 +168,8 @@ class FitnessChart(_ChartBase):
         pi.addItem(self.cross, ignoreBounds=True)
         self._markers: list[tuple[pg.InfiniteLine, pg.TextItem]] = []
         self._restart_lines: list[pg.InfiniteLine] = []
+        self._isl_curves: list = []  # island model: one thin line per island (its best), created on demand
+        self.n_islands = 1
         self._stats: list[GenerationStats] = []
         self._changes: list[ConfigChange] = []
         self.clickable = False
@@ -201,6 +203,7 @@ class FitnessChart(_ChartBase):
         mean = np.array([s.mean for s in stats], dtype=float)
         self.c_mean.setData(x, mean)
         self.c_best.setData(x, best)
+        self._set_island_curves(stats, x)
         if n:
             self.dot.setData([x[-1]], [best[-1]])
         else:
@@ -226,6 +229,23 @@ class FitnessChart(_ChartBase):
         self.plot.setYRange(lo, hi, padding=0)
         pi.getAxis("bottom").setTicks([[(0, "0"), (last, str(n - 1 if n else 0))]])
         self._place_markers(last)
+
+    def _set_island_curves(self, stats: list[GenerationStats], x: np.ndarray) -> None:
+        """Island model: a thin, muted line per island for its best fitness (hidden with a single population)."""
+        pi = self.plot.getPlotItem()
+        rows = [[float(v) for v in s.isl_best.split(";")] if getattr(s, "isl_best", "") else [] for s in stats]
+        k = max((len(r) for r in rows), default=0)
+        self.n_islands = k if k > 1 else 1
+        while len(self._isl_curves) < (k if k > 1 else 0):
+            c = pi.plot(pen=_pen(theme.ISLANDS[len(self._isl_curves) % len(theme.ISLANDS)], 1, alpha=0.6))
+            c.setZValue(-1)  # under the global Best and Average
+            self._isl_curves.append(c)
+        for j, c in enumerate(self._isl_curves):
+            if j < k and k > 1:
+                c.setData(x, np.array([r[j] if j < len(r) else np.nan for r in rows], dtype=float))
+                c.setVisible(True)
+            else:
+                c.setVisible(False)
 
     y_range: tuple[float, float] = (-300.0, 330.0)
 

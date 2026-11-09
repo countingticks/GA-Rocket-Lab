@@ -25,6 +25,8 @@ SIGMA_SCHEDULES = ("constant", "linear", "exponential", "self_adaptive", "one_fi
 ADAPTIVE_SCHEDULES = ("self_adaptive", "one_fifth")
 SEED_POLICIES = ("per_generation", "fixed")
 ACTIVATIONS = ("tanh", "relu")
+TOPOLOGIES = ("ring", "random")
+MIGRANT_POLICIES = ("best_replace_worst",)
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,22 @@ class RestartCfg:
 
 
 @dataclass(frozen=True)
+class IslandsCfg:
+    """Island model (coarse-grained parallel GA, GA only). `count` 1 = one panmictic population (the historical behaviour).
+
+    `population_size` is the TOTAL: it is split over the islands as evenly as possible (the first `P mod count` islands get
+    one extra individual). Elites, selection, crossover, mutation (also the adaptive sigma) and restart act per island.
+    Every `migration_interval` generations each island sends copies of its `migrants` best individuals to a neighbour,
+    where they replace that island's worst individuals.
+    """
+    count: int = 1
+    migration_interval: int = 20
+    migrants: int = 2  # per island and migration event
+    topology: str = "ring"  # ring: island i -> i+1 (mod count); random: a new random cycle at every event
+    migrant_policy: str = "best_replace_worst"
+
+
+@dataclass(frozen=True)
 class NetworkCfg:
     hidden: tuple[int, ...] = (16,)
     activation: str = "tanh"
@@ -124,6 +142,18 @@ class Config:
     evaluation: EvaluationCfg = field(default_factory=EvaluationCfg)
     network: NetworkCfg = field(default_factory=NetworkCfg)
     restart: RestartCfg = field(default_factory=RestartCfg)
+    islands: IslandsCfg = field(default_factory=IslandsCfg)
+
+    @property
+    def n_islands(self) -> int:
+        """Effective number of islands (the island model only applies to the GA)."""
+        return self.islands.count if self.algorithm == "ga" else 1
+
+    def island_sizes(self) -> list[int]:
+        """Individuals per island: even split, the first `P mod count` islands get one extra."""
+        n = self.n_islands
+        q, r = divmod(self.population_size, n)
+        return [q + (1 if k < r else 0) for k in range(n)]
 
     @property
     def restart_gap(self) -> int:
@@ -186,7 +216,7 @@ class Config:
 
     def episodes_for_generation(self, gen: int) -> int:
         """Episodes simulated by generation `gen` (0-based)."""
-        n = self.population_size - (self.elitism if gen > 0 and self.carries_elites else 0)
+        n = self.population_size - (self.elitism * self.n_islands if gen > 0 and self.carries_elites else 0)
         return n * self.evaluation.episodes_per_eval
 
     def generations_for_budget(self, budget: int) -> int:
@@ -277,6 +307,26 @@ class Config:
             e.append(f"Restart keep must be between 1 and {max(1, self.population_size // 2)} (half of the population).")
         if r.min_gap is not None and not 1 <= r.min_gap <= 1000:
             e.append("Restart cool-down must be between 1 and 1000.")
+        isl = self.islands
+        if not 1 <= isl.count <= 8:
+            e.append("Islands must be between 1 and 8.")
+        else:
+            small = self.population_size // isl.count
+            if isl.count > 1:
+                if small < 4:
+                    e.append(f"Each island needs at least 4 individuals (population {self.population_size} / {isl.count} islands).")
+                if self.elitism > small // 2:
+                    e.append(f"Elites per island must not exceed half of the smallest island ({small // 2}).")
+                if self.restart.enabled and self.restart.keep > max(1, small // 2):
+                    e.append(f"Restart keep must not exceed half of the smallest island ({max(1, small // 2)}).")
+                if not 1 <= isl.migrants <= max(1, small // 2):
+                    e.append(f"Migrants must be between 1 and {max(1, small // 2)} (half of the smallest island).")
+        if not 1 <= isl.migration_interval <= 100000:
+            e.append("Migration interval must be between 1 and 100000 generations.")
+        if isl.topology not in TOPOLOGIES:
+            e.append(f"Unknown migration topology '{isl.topology}'.")
+        if isl.migrant_policy not in MIGRANT_POLICIES:
+            e.append(f"Unknown migrant policy '{isl.migrant_policy}'.")
         net = self.network
         if not 1 <= len(net.hidden) <= 3:
             e.append("Use 1 to 3 hidden layers.")

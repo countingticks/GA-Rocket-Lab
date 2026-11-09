@@ -49,6 +49,9 @@ GROUND_EDGE = "#444444"
 # champions / compared runs / experiment variants only, in this order
 SERIES = ["#E58B4E", "#8FB3D9", "#8CC7A6", "#C2A8E0", "#D9C77F", "#D99BB8"]
 
+# island model (sim view tint, Progress chart thin lines): a muted categorical set, used only when there are 2+ islands
+ISLANDS = ["#8FA3B8", "#9DB38F", "#B8A27F", "#A895B8", "#B88F9A", "#7FB0AB", "#B3B07F", "#8E8FBA"]
+
 # opaque equivalents for libraries that cannot take rgba (matplotlib, pyqtgraph)
 LINE_HEX = "#2A2A2A"
 LINE_2_HEX = "#383838"

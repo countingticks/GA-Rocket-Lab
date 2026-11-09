@@ -1,0 +1,37 @@
+{
+  "name": "rq10_islands",
+  "question": "Do islands with migration keep diversity and make results less dependent on the seed?",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "1 island (panmictic)",
+      "overrides": {}
+    },
+    {
+      "name": "4 islands ring, interval 20",
+      "overrides": {
+        "islands.count": 4,
+        "islands.topology": "ring",
+        "islands.migration_interval": 20
+      }
+    },
+    {
+      "name": "4 islands ring, interval 5",
+      "overrides": {
+        "islands.count": 4,
+        "islands.topology": "ring",
+        "islands.migration_interval": 5
+      }
+    },
+    {
+      "name": "4 islands, no migration",
+      "overrides": {
+        "islands.count": 4,
+        "islands.migration_interval": 100000
+      }
+    }
+  ]
+}

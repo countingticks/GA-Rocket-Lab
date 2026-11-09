@@ -68,6 +68,26 @@ class Engine:
         self._rs_due = False  # a restart was decided after the last generation; applied when breeding the next one
         self._rs_flag = False  # the generation about to be recorded starts with a re-seeded population
         self._pop_ready = False
+        # island model (cfg.islands): islands are contiguous blocks of `pop`; every block starts with its elites.
+        # With a single island none of this is used and the code paths above run unchanged.
+        self.n_isl = cfg.n_islands
+        sizes = cfg.island_sizes()
+        self.isl_bounds = np.concatenate([[0], np.cumsum(sizes)]).astype(int)
+        self.isl_elite = [0] * self.n_isl  # elites at the head of every island block of the current population
+        self.isl_sigma: list[float | None] = [None] * self.n_isl  # one_fifth: global sigma of every island
+        self._isl_parent_fit: list[np.ndarray | None] = [None] * self.n_isl
+        self._isl_win = [[0, 0, 0] for _ in range(self.n_isl)]  # one_fifth: [successes, trials, generations] per island
+        self._isl_rs_best = [-math.inf] * self.n_isl
+        self._isl_rs_improve = [0] * self.n_isl
+        self._isl_rs_last = [-10**9] * self.n_isl
+        self._isl_rs_due = [False] * self.n_isl
+        self._carry_rows: np.ndarray | None = None  # island model: rows of `pop` that are carried (not simulated) elites
+        self._mig_flag = False  # the generation about to be recorded starts right after a migration
+        self._best_head = -1  # row of the previous generation's best elite (island model)
+        self.row_island = np.repeat(np.arange(self.n_isl), sizes)  # island index of every row of `pop`
+        # what the scene shows this generation (island model): island of each shown individual, role (0 crowd, 1 elite,
+        # 2 best) and the genome of the best elite
+        self.shown: tuple[np.ndarray, np.ndarray, np.ndarray | None] | None = None
         self.best_ever = -math.inf
         self.last_improve_gen = 0
         self.best_val = -math.inf
@@ -131,6 +151,7 @@ class Engine:
             self.pop = self.problem.init_population(p, self.rng)
             self.n_elite_now = 0
             self.sigmas = self.sigma_global = None
+            self.isl_elite = [0] * self.n_isl
             self._sync_sigmas()
         else:
             self._breed()
@@ -148,10 +169,15 @@ class Engine:
                 self.sigmas = np.full(len(self.pop), m.sigma)
         elif sched == "one_fifth" and self.sigma_global is None:
             self.sigma_global = m.sigma
+        if sched == "one_fifth" and self.n_isl > 1:
+            self.isl_sigma = [m.sigma if x is None else x for x in self.isl_sigma]
 
     def _breed(self) -> None:
         cfg, g = self.cfg, self.gen
         assert self.pop is not None and self.fitness is not None
+        if self.n_isl > 1:
+            self._breed_islands()
+            return
         if self._rs_due:
             self._rs_due = False
             self._restart_population()
@@ -193,6 +219,180 @@ class Engine:
             idx = order[:e]
             self._carry = (self.fitness[idx].copy(), self.outcomes[idx].copy(),
                            None if self.on_pad is None else self.on_pad[idx].copy())
+
+    # ---- island model ---------------------------------------------------------------------------
+    def _migrate(self) -> bool:
+        """Copy the `migrants` best of every island over the worst of its target island (simultaneously for all islands)."""
+        cfg, n = self.cfg, self.n_isl
+        mg, g = cfg.islands, self.gen
+        if g % mg.migration_interval != 0 or mg.migrants < 1:
+            return False
+        if mg.topology == "random":  # a new random cycle: every island sends to exactly one island and receives from one
+            perm = self.rng.permutation(n)
+            target = np.empty(n, dtype=int)
+            target[perm] = np.roll(perm, -1)
+        else:
+            target = (np.arange(n) + 1) % n
+        m = mg.migrants
+        adaptive = self.sigmas is not None and self._schedule == "self_adaptive"
+        self.pop, self.fitness, self.outcomes = self.pop.copy(), self.fitness.copy(), self.outcomes.copy()
+        if self.on_pad is not None:
+            self.on_pad = self.on_pad.copy()
+        if adaptive:
+            self.sigmas = self.sigmas.copy()
+        snap = []
+        for k in range(n):
+            lo, hi = self.isl_bounds[k], self.isl_bounds[k + 1]
+            r = lo + np.argsort(-self.fitness[lo:hi], kind="stable")[:m]
+            snap.append((self.pop[r].copy(), self.fitness[r].copy(), self.outcomes[r].copy(),
+                         None if self.on_pad is None else self.on_pad[r].copy(),
+                         self.sigmas[r].copy() if adaptive else None))
+        for k in range(n):
+            t = int(target[k])
+            lo, hi = self.isl_bounds[t], self.isl_bounds[t + 1]
+            worst = lo + np.argsort(self.fitness[lo:hi], kind="stable")[:m]
+            gen_, fit_, oc_, pad_, sig_ = snap[k]
+            self.pop[worst], self.fitness[worst], self.outcomes[worst] = gen_, fit_, oc_
+            if pad_ is not None:
+                self.on_pad[worst] = pad_
+            if sig_ is not None:
+                self.sigmas[worst] = sig_
+        return True
+
+    def _island_order(self, lo: int, hi: int) -> np.ndarray:
+        """Indices (relative to the island) from best to worst; on-pad landers first when the success criterion needs it."""
+        fit = self.fitness[lo:hi]
+        if needs_pad(self.cfg) and self.on_pad is not None and self.outcomes is not None:
+            good = (self.on_pad[lo:hi] & (self.outcomes[lo:hi] == LANDED)).astype(int)
+            return np.lexsort((-fit, -good))
+        return np.argsort(-fit, kind="stable")
+
+    def _breed_islands(self) -> None:
+        """Breed every island on its own (selection, crossover, mutation, elites, restart); migration happens first."""
+        cfg, g = self.cfg, self.gen
+        assert self.pop is not None and self.fitness is not None
+        m, e, sched = cfg.mutation, cfg.elitism, self._schedule
+        self._sync_sigmas()
+        self._mig_flag = self._migrate()
+        blocks, sig_blocks, elites = [], [], []
+        carry_rows, carry_fit, carry_oc, carry_pad = [], [], [], []
+        best_head = (-math.inf, -1)  # best elite of the previous generation (shown as "best", its genome in the network view)
+        for k in range(self.n_isl):
+            lo, hi = int(self.isl_bounds[k]), int(self.isl_bounds[k + 1])
+            size = hi - lo
+            fit = self.fitness[lo:hi]
+            pop = self.pop[lo:hi]
+            sig = self.sigmas[lo:hi] if sched == "self_adaptive" else None
+            order = np.argsort(-fit, kind="stable")
+            if self._isl_rs_due[k]:  # restart this island only
+                self._isl_rs_due[k] = False
+                keep = min(max(cfg.restart.keep, e), size - 1)
+                idx = self._island_order(lo, hi)[:keep]
+                fresh = self.problem.init_population(size - keep, self.rng)
+                block = np.vstack([pop[idx].copy(), fresh])
+                if sched == "self_adaptive":
+                    sig_blocks.append(np.concatenate([sig[idx], np.full(size - keep, m.sigma)]))
+                self.isl_sigma[k] = m.sigma
+                self._isl_parent_fit[k] = None
+                self._isl_win[k] = [0, 0, 0]
+                self._rs_flag = True
+                self._isl_rs_last[k] = g
+                self._isl_rs_best[k], self._isl_rs_improve[k] = -math.inf, g
+                n_el, el_idx, head = keep, idx[:e], idx[0]
+            else:
+                n_children = size - e
+                half = math.ceil(n_children / 2)
+                parents = SELECTION[cfg.selection.method].fn(fit, 2 * half, self.rng, cfg.selection)
+                p1, p2 = pop[parents[:half]], pop[parents[half:]]
+                c1, c2 = crossover_pairs(p1, p2, self.rng, cfg.crossover, self.gid)
+                children = np.vstack([c1, c2])[:n_children]
+                self._isl_parent_fit[k] = None
+                if sched == "self_adaptive":
+                    s1, s2 = sig[parents[:half]], sig[parents[half:]]
+                    if cfg.crossover.method == "none":
+                        cs = np.concatenate([s1, s2])[:n_children]
+                    else:
+                        cs = np.concatenate([(s1 + s2) / 2, (s1 + s2) / 2])[:n_children]
+                    cs = self_adapt_sigma(cs, self.rng, m, self.problem.n_genes)
+                    children = mutate(children, self.rng, m, g, cfg.max_generations, self.problem.init_scale, sigma=cs[:, None])
+                    sig_blocks.append(np.concatenate([sig[order[:e]], cs]))
+                elif sched == "one_fifth":
+                    pf = np.maximum(fit[parents[:half]], fit[parents[half:]])
+                    self._isl_parent_fit[k] = np.concatenate([pf, pf])[:n_children]
+                    children = mutate(children, self.rng, m, g, cfg.max_generations, self.problem.init_scale,
+                                      sigma=self.isl_sigma[k])
+                else:
+                    children = mutate(children, self.rng, m, g, cfg.max_generations, self.problem.init_scale)
+                block = np.vstack([pop[order[:e]].copy(), children]) if e else children
+                n_el, el_idx, head = e, order[:e], order[0]
+            blocks.append(block)
+            elites.append(n_el)
+            if n_el and self.fitness[lo + head] > best_head[0]:
+                best_head = (float(self.fitness[lo + head]), sum(len(b) for b in blocks[:-1]))
+            if e and cfg.carries_elites:
+                carry_rows.append(sum(len(b) for b in blocks[:-1]) + np.arange(len(el_idx)))
+                carry_fit.append(self.fitness[lo + el_idx])
+                carry_oc.append(self.outcomes[lo + el_idx])
+                if self.on_pad is not None:
+                    carry_pad.append(self.on_pad[lo + el_idx])
+        self.pop = np.vstack(blocks)
+        if sched == "self_adaptive":
+            self.sigmas = np.concatenate(sig_blocks)
+        self.isl_elite = elites
+        self.n_elite_now = sum(elites)
+        self._carry = self._carry_rows = None
+        if carry_rows:
+            self._carry_rows = np.concatenate(carry_rows)
+            self._carry = (np.concatenate(carry_fit), np.concatenate(carry_oc),
+                           np.concatenate(carry_pad) if carry_pad else None)
+        self._best_head = best_head[1]
+
+    def _track_restart_islands(self, g: int, fit: np.ndarray) -> None:
+        """Per-island stagnation: judged on the island's own best fitness (running maximum since its last restart)."""
+        cfg, r = self.cfg, self.cfg.restart
+        if not r.enabled:
+            return
+        for k in range(self.n_isl):
+            crit = float(fit[self.isl_bounds[k]:self.isl_bounds[k + 1]].max())
+            if crit > self._isl_rs_best[k]:
+                self._isl_rs_best[k], self._isl_rs_improve[k] = crit, g
+            if (g - self._isl_rs_improve[k] >= r.patience and g - self._isl_rs_last[k] >= cfg.restart_gap
+                    and g + 1 < cfg.max_generations):
+                self._isl_rs_due[k] = True
+
+    def _adapt_one_fifth_islands(self, fit: np.ndarray) -> None:
+        m = self.cfg.mutation
+        if self._schedule != "one_fifth":
+            return
+        for k in range(self.n_isl):
+            pf = self._isl_parent_fit[k]
+            if pf is None:
+                continue
+            fk = fit[self.isl_bounds[k]:self.isl_bounds[k + 1]]
+            w = self._isl_win[k]
+            w[0] += int((fk[len(fk) - len(pf):] > pf).sum())
+            w[1] += len(pf)
+            w[2] += 1
+            if w[2] >= m.adapt_every:
+                self.isl_sigma[k] = one_fifth_update(self.isl_sigma[k], w[0] / max(1, w[1]), m)
+                self._isl_win[k] = [0, 0, 0]
+
+    def _set_shown(self, rows: np.ndarray) -> None:
+        """Island model: describe the individuals the scene draws (`rows` of `pop`)."""
+        role = np.zeros(len(rows), dtype=np.int64)
+        best = None
+        if self.gen > 0:
+            head = np.zeros(len(self.pop), dtype=bool)
+            for k in range(self.n_isl):
+                head[self.isl_bounds[k]:self.isl_bounds[k] + self.isl_elite[k]] = True
+            role[head[rows]] = 1
+            b = self._best_head
+            if b >= 0 and self.isl_elite[int(self.row_island[b])]:
+                best = self.pop[b].copy()
+                hit = np.flatnonzero(rows == b)
+                if hit.size:
+                    role[hit[0]] = 2
+        self.shown = (self.row_island[rows].copy(), role, best)
 
     def _restart_population(self) -> None:
         """Keep the `keep` best individuals (at least the elites), re-initialise the rest and reset the adaptive sigma."""
@@ -260,19 +460,45 @@ class Engine:
         cfg, g = self.cfg, self.gen
         carry = self._carry if g > 0 else None
         e = len(carry[0]) if carry is not None else 0
-        if self.on_population_ready is not None:
-            if carry is None:
-                self.on_population_ready(g, self.n_elite_now, self.pop)
-            else:  # carried elites are not simulated, so only the children are shown
-                self.on_population_ready(g, 0, self.pop[e:])
-        res = self.problem.evaluate(self.pop[e:], self.training_seeds(g), on_step, should_stop)
-        if getattr(res, "aborted", False):
-            return None
-        if carry is not None:
-            res.fitness = np.concatenate([carry[0], res.fitness])
-            res.outcomes = np.concatenate([carry[1], res.outcomes])
-            if res.on_pad is not None and carry[2] is not None:
-                res.on_pad = np.concatenate([carry[2], res.on_pad])
+        if self.n_isl > 1:
+            # all islands are simulated together on the same terrains (common random numbers)
+            sim = np.arange(len(self.pop))
+            if carry is not None and self._carry_rows is not None:  # elites of every island are carried: simulate the rest
+                keep = np.ones(len(self.pop), dtype=bool)
+                keep[self._carry_rows] = False
+                sim = np.flatnonzero(keep)
+            self._set_shown(sim)
+            if self.on_population_ready is not None:
+                self.on_population_ready(g, self.n_elite_now if carry is None else 0, self.pop[sim])
+            res = self.problem.evaluate(self.pop[sim], self.training_seeds(g), on_step, should_stop)
+            if getattr(res, "aborted", False):
+                return None
+            if carry is not None and self._carry_rows is not None:
+                n = len(self.pop)
+                fit_, oc_ = np.empty(n), np.empty(n, dtype=res.outcomes.dtype)
+                fit_[sim], oc_[sim] = res.fitness, res.outcomes
+                fit_[self._carry_rows], oc_[self._carry_rows] = carry[0], carry[1]
+                if res.on_pad is not None:
+                    pad_ = np.zeros(n, dtype=bool)
+                    pad_[sim] = res.on_pad
+                    if carry[2] is not None:
+                        pad_[self._carry_rows] = carry[2]
+                    res.on_pad = pad_
+                res.fitness, res.outcomes = fit_, oc_
+        else:
+            if self.on_population_ready is not None:
+                if carry is None:
+                    self.on_population_ready(g, self.n_elite_now, self.pop)
+                else:  # carried elites are not simulated, so only the children are shown
+                    self.on_population_ready(g, 0, self.pop[e:])
+            res = self.problem.evaluate(self.pop[e:], self.training_seeds(g), on_step, should_stop)
+            if getattr(res, "aborted", False):
+                return None
+            if carry is not None:
+                res.fitness = np.concatenate([carry[0], res.fitness])
+                res.outcomes = np.concatenate([carry[1], res.outcomes])
+                if res.on_pad is not None and carry[2] is not None:
+                    res.on_pad = np.concatenate([carry[2], res.on_pad])
         fit = res.fitness
         self.fitness = fit
         self.outcomes, self.on_pad = res.outcomes, res.on_pad
@@ -301,6 +527,8 @@ class Engine:
             sigma = sigma_at(cfg.mutation, g, cfg.max_generations) if cfg.algorithm == "ga" else math.nan
             if self._schedule == "self_adaptive" and self.sigmas is not None:
                 sigma, sig_lo, sig_hi = float(self.sigmas.mean()), float(self.sigmas.min()), float(self.sigmas.max())
+            elif self._schedule == "one_fifth" and self.n_isl > 1 and None not in self.isl_sigma:
+                sigma = float(np.mean(self.isl_sigma))
             elif self._schedule == "one_fifth" and self.sigma_global is not None:
                 sigma = self.sigma_global
         oc = res.outcomes
@@ -315,12 +543,20 @@ class Engine:
             out_of_bounds=int((oc == OUT_OF_BOUNDS).sum()), timeout=int((oc == TIMEOUT).sum()),
             sigma=sigma, sigma_lo=sig_lo, sigma_hi=sig_hi, wall_time_s=self.active_time,
             on_pad=0 if res.on_pad is None else int((res.on_pad & (oc == LANDED)).sum()),
-            restart=int(self._rs_flag),
+            restart=int(self._rs_flag), migration=int(self._mig_flag),
         )
-        self._rs_flag = False
+        if self.n_isl > 1:
+            sl = [fit[self.isl_bounds[k]:self.isl_bounds[k + 1]] for k in range(self.n_isl)]
+            stats.isl_best = ";".join(repr(float(x.max())) for x in sl)
+            stats.isl_mean = ";".join(repr(float(x.mean())) for x in sl)
+        self._rs_flag = self._mig_flag = False
         self.history.stats.append(stats)
-        self._track_restart(g, best, val)
-        self._adapt_one_fifth(fit)
+        if self.n_isl > 1:
+            self._track_restart_islands(g, fit)
+            self._adapt_one_fifth_islands(fit)
+        else:
+            self._track_restart(g, best, val)
+            self._adapt_one_fifth(fit)
         self.gen += 1
         self._pop_ready = False
 

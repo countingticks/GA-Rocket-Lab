@@ -118,6 +118,7 @@ class SimWorker(QThread):
 
 class TrainWorker(SimWorker):
     generation_started = Signal(int, int, object)  # gen, n_elite (leading rows), best genome or None
+    islands_started = Signal(object, object)  # island model: island of every drawn individual, role of each (0/1/2)
     generation_done = Signal(object)  # GenerationStats
     change_applied = Signal(object)  # ConfigChange
     progress = Signal(int, int)  # final evaluation progress
@@ -162,6 +163,10 @@ class TrainWorker(SimWorker):
 
     def _population_ready(self, gen: int, n_elite: int, pop: np.ndarray) -> None:
         best = pop[0].copy() if n_elite > 0 and (gen > 0 or self.cfg.algorithm == "hill_climbing") else None
+        eng = self.session.engine if self.session is not None else None
+        if eng is not None and eng.n_isl > 1 and eng.shown is not None:
+            ids, roles, best = eng.shown
+            self.islands_started.emit(ids, roles)
         self.generation_started.emit(gen, n_elite, best)
 
     def run(self) -> None:  # noqa: D401

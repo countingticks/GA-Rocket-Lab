@@ -40,7 +40,10 @@ class GenerationStats:
     sigma_lo: float = math.nan  # self_adaptive: smallest / largest sigma in the population (NaN for the other schedules)
     sigma_hi: float = math.nan
     on_pad: int = 0  # landed with both legs on the pad (subset of `landed`); absent in runs saved before it existed
-    restart: int = 0  # 1 when this generation's population was partly re-initialised (restart on stagnation)
+    restart: int = 0  # 1 when this generation's population was partly re-initialised (restart on stagnation; any island)
+    migration: int = 0  # 1 when migrants arrived on the islands just before this generation (island model)
+    isl_best: str = ""  # island model: best / mean fitness of every island, ";"-separated (empty with a single population)
+    isl_mean: str = ""
 
 
 STATS_COLUMNS = [f.name for f in fields(GenerationStats)]
@@ -96,6 +99,25 @@ class RunHistory:
         """Generation indices at which a restart happened (the first generation of the re-seeded population)."""
         return [s.gen for s in self.stats if s.restart]
 
+    @property
+    def migrations(self) -> list[int]:
+        """Generation indices evaluated right after a migration event (island model)."""
+        return [s.gen for s in self.stats if s.migration]
+
+    @property
+    def n_islands(self) -> int:
+        return self.config.n_islands
+
+    def island_array(self, name: str = "best") -> np.ndarray:
+        """(generations, islands) array of the per-island best (or "mean") fitness; shape (G, 0) without islands."""
+        attr = "isl_best" if name == "best" else "isl_mean"
+        rows = [[float(x) for x in getattr(s, attr).split(";")] if getattr(s, attr) else [] for s in self.stats]
+        n = max((len(r) for r in rows), default=0)
+        out = np.full((len(rows), n), np.nan)
+        for i, r in enumerate(rows):
+            out[i, :len(r)] = r
+        return out
+
     def hall_array(self) -> np.ndarray:
         if not self.hall_of_fame:
             return np.zeros((0, 0))
@@ -120,6 +142,8 @@ class RunHistory:
             "best_val_on_pad": self.best_val_on_pad,
             "tweaked": self.tweaked,
             "restarts": self.restarts,
+            "islands": self.n_islands,
+            "migrations": self.migrations,
             "final_landed_rate": self.final_landed_rate,
             "final_on_pad_rate": self.final_on_pad_rate,
         }
@@ -148,7 +172,7 @@ def read_stats_csv(path: Path) -> list[GenerationStats]:
                 raw = row.get(f.name)
                 if raw is None or raw == "":  # column missing in older runs
                     continue
-                kw[f.name] = int(raw) if f.type in ("int", int) else float(raw)
+                kw[f.name] = raw if f.type in ("str", str) else int(raw) if f.type in ("int", int) else float(raw)
             out.append(GenerationStats(**kw))
     return out
 

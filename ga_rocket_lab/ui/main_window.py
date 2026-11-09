@@ -104,6 +104,7 @@ class MainWindow(QMainWindow):
         self.champ_worker: ChampionWorker | None = None
         self.champ_state = "stopped"  # stopped | running | paused
         self._train_best_genome = None
+        self._isl_view = None
         self._champ_backup: dict | None = None
         self._champ_roles_n = 0
         self._champ_episode = 0
@@ -549,6 +550,7 @@ class MainWindow(QMainWindow):
         w = TrainWorker(cfg, self.speed)
         self.worker = w
         w.frame.connect(self._on_train_frame)
+        w.islands_started.connect(self._on_islands_started)
         w.generation_started.connect(self._on_gen_started)
         w.generation_done.connect(self._on_gen_done)
         w.change_applied.connect(self._on_change_applied)
@@ -686,13 +688,22 @@ class MainWindow(QMainWindow):
         elif st == "paused" and self.state == RUNNING and self.worker.is_paused:
             self._set_state(PAUSED)  # e.g. after "Next" the worker pauses itself
 
+    def _on_islands_started(self, ids, roles) -> None:
+        """Island model: roles and island tint of the individuals about to be drawn (arrives just before generation_started)."""
+        self._isl_view = (np.asarray(ids), np.asarray(roles))
+
     def _on_gen_started(self, gen: int, n_elite: int, best) -> None:
         p = self.run_cfg.population_size
         roles = np.full(p, ROLE_CROWD, dtype=np.int64)
         if n_elite > 0 and best is not None:
             roles[0] = ROLE_BEST
             roles[1:n_elite] = ROLE_ELITE
-        self.sim.set_roles(roles)
+        isl, self._isl_view = self._isl_view, None
+        if isl is not None:  # roles ROLE_CROWD / ROLE_ELITE / ROLE_BEST are 0 / 1 / 2, the same codes the engine reports
+            self.sim.set_roles(isl[1])
+            self.sim.set_islands(isl[0] if self.run_cfg.n_islands > 1 else None)
+        else:
+            self.sim.set_roles(roles)
         self.sim.gen = gen
         self.sim.max_gen = self.cur_cfg.max_generations
         self._train_best_genome = best
@@ -707,6 +718,8 @@ class MainWindow(QMainWindow):
             self.last_val_pad = s.val_on_pad
         self.fitness.set_stats(self.stats)
         self.diversity.set_stats(self.stats)
+        if self.chart_pills.index() == 0:
+            self._sync_caption()
         if self.state != REPLAY:
             self.score.set_criterion(self.cur_cfg)
             self.score.show_stats(s, self.last_val, self.cur_cfg.max_generations, self.last_val_pad)
@@ -1141,7 +1154,10 @@ class MainWindow(QMainWindow):
     def _sync_caption(self) -> None:
         i = self.chart_pills.index()
         if i == 0:
-            self.legend.set_items([("Best", theme.FLARE, False), ("Average", theme.INK_4, False), ("Solved", theme.GOOD, True)])
+            items = [("Best", theme.FLARE, False), ("Average", theme.INK_4, False), ("Solved", theme.GOOD, True)]
+            if self.fitness.n_islands > 1:  # thin lines: the best of every island
+                items.insert(2, (f"{self.fitness.n_islands} islands", theme.ISLANDS[0], False))
+            self.legend.set_items(items)
             self.legend.show()
             self.caption.hide()
         elif i == 1:

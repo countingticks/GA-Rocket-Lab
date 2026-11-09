@@ -34,6 +34,7 @@ class SimView(QWidget):
         self.terrain: Terrain | None = None
         self.snap: Snapshot | None = None
         self.roles: np.ndarray = np.zeros(0, dtype=np.int64)
+        self.islands: np.ndarray | None = None  # island model: island index of every drawn individual (None: no tint)
         self.champ_colors: list[str] = list(theme.SERIES)
         self.filter = SHOW_ALL
         self.fade_enabled = True
@@ -62,9 +63,14 @@ class SimView(QWidget):
 
     def set_roles(self, roles: np.ndarray) -> None:
         self.roles = np.asarray(roles, dtype=np.int64)
+        self.islands = None
         self._trail_index = int(np.argmax(self.roles == ROLE_BEST)) if (self.roles == ROLE_BEST).any() else -1
         self._trail.clear()
         self._dirty = True
+
+    def set_islands(self, ids: np.ndarray | None) -> None:
+        """Tint the crowd and the elites per island (call after set_roles; only meaningful with 2+ islands)."""
+        self.islands = None if ids is None else np.asarray(ids, dtype=np.int64)
 
     def set_filter(self, f: str) -> None:
         self.filter = f
@@ -158,6 +164,7 @@ class SimView(QWidget):
                 p.setPen(pen)
                 p.drawPolyline(QPolygonF([pt(x, y) for x, y in self._trail]))
             order = np.argsort(roles, kind="stable")
+            isl_ok = self.islands is not None and len(self.islands) == n
             now = time.perf_counter()
             for i in order:
                 role = int(roles[i])
@@ -173,12 +180,12 @@ class SimView(QWidget):
                         continue
                 if role == ROLE_CROWD:
                     alpha *= self.crowd_scale
-                self._draw_rocket(p, snap, int(i), role, state, alpha, pt)
+                self._draw_rocket(p, snap, int(i), role, state, alpha, pt, island=int(self.islands[i]) if isl_ok else -1)
 
         self._draw_overlay(p)
         p.end()
 
-    def _colors(self, role: int, state: int) -> tuple[QColor, QColor, float]:
+    def _colors(self, role: int, state: int, island: int = -1) -> tuple[QColor, QColor, float]:
         """(stroke, fill, stroke width) for a rocket."""
         if state == LANDED:
             return theme.qc(theme.GOOD), theme.qc(theme.GOOD, 0.14), 1.8
@@ -191,18 +198,24 @@ class SimView(QWidget):
         if role >= ROLE_CHAMP0:
             c = self.champ_colors[(role - ROLE_CHAMP0) % len(self.champ_colors)]
             return theme.qc(c), theme.qc(c, 0.28), 2.0
+        if island >= 0:  # island model: a muted per-island hue instead of neutral white
+            c = theme.ISLANDS[island % len(theme.ISLANDS)]
+            if role == ROLE_ELITE:
+                return theme.qc(c, 0.9), theme.qc(c, 0.2), 1.5
+            return theme.qc(c, 0.5), theme.qc(c, 0.1), 1.0
         if role == ROLE_ELITE:
             return theme.qc(theme.INK, 0.75), theme.qc(theme.INK, 0.16), 1.5
         return theme.qc(theme.INK, 0.26), theme.qc(theme.INK, 0.07), 1.0
 
-    def _draw_rocket(self, p: QPainter, snap: Snapshot, i: int, role: int, state: int, alpha: float, pt) -> None:
+    def _draw_rocket(self, p: QPainter, snap: Snapshot, i: int, role: int, state: int, alpha: float, pt,
+                     island: int = -1) -> None:
         x, y, a = snap.pos[i]
         ca, sa = math.cos(a), math.sin(a)
 
         def tr(lx: float, ly: float) -> QPointF:
             return pt(x + lx * ca - ly * sa, y + lx * sa + ly * ca)
 
-        stroke, fill, width = self._colors(role, state)
+        stroke, fill, width = self._colors(role, state, island)
         stroke.setAlphaF(stroke.alphaF() * alpha)
         fill.setAlphaF(fill.alphaF() * alpha)
         # engine flame: FLARE, 90% (45% on crowd landers), +-20% length jitter
