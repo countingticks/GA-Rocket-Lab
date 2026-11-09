@@ -446,11 +446,16 @@ class ControlPanel(QWidget):
                    decimals=2, visible_fn=lambda p: bool(p._val("problem.enable_wind")))
 
         g = self._group("Evaluation", collapsed=True)
-        self._spin(g, "evaluation.episodes_per_eval", "Terrains per score", 1, 10,
-                   "Terrains per evaluation; fitness is the average. More terrains = less luck, more cost.", adv=True)
+        self._spin(g, "evaluation.episodes_per_eval", "Terrains per evaluation", 1, 10,
+                   "Terrains per evaluation; fitness is the average over them, and every rocket flies the same terrains. "
+                   "More terrains = less luck, but each costs one episode per rocket. The view shows all of them one after another.", adv=True)
         self._combo(g, "evaluation.seed_policy", "Terrain policy", [("per_generation", "New each generation"), ("fixed", "Fixed")],
                     "Per generation: new terrains each generation. Fixed: the same terrains forever (easier to memorise).",
                     adv=True)
+        self._check(g, "evaluation.reevaluate_elites", "Re-evaluate elites",
+                    "On: elites are flown again on each generation's terrains (their score stays honest). Off: they keep "
+                    "the score they won earlier and are not flown again (cheaper, but a lucky score never gets corrected). "
+                    "Fixed after Start.", adv=True)
         self._spin(g, "evaluation.val_every", "Validate every", 1, 100, "Validate the best individual every N generations.", adv=True)
         self._spin(g, "evaluation.val_episodes", "Validation terrains", 1, 100, "Fresh terrains used by each validation.", adv=True)
         self._spin(g, "evaluation.final_episodes", "Final terrains", 10, 500, "Terrains used for the final score.", adv=True)

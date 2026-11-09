@@ -1,0 +1,33 @@
+{
+  "name": "rq7_evaluation_noise",
+  "question": "Does a less noisy fitness (several terrains per evaluation, elites re-flown on each generation's terrains) make the GA more reliable?",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "1 terrain",
+      "overrides": {}
+    },
+    {
+      "name": "3 terrains",
+      "overrides": {
+        "evaluation.episodes_per_eval": 3
+      }
+    },
+    {
+      "name": "1 terrain, elites carried over",
+      "overrides": {
+        "evaluation.reevaluate_elites": false
+      }
+    },
+    {
+      "name": "3 terrains, elites carried over",
+      "overrides": {
+        "evaluation.episodes_per_eval": 3,
+        "evaluation.reevaluate_elites": false
+      }
+    }
+  ]
+}

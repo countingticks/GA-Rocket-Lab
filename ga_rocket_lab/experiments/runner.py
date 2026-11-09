@@ -69,8 +69,7 @@ class Experiment:
         cfg = self.base().with_overrides(variant.overrides)
         cfg = cfg.with_overrides({"seed": RUN_SEED_BASE + run_index, "target_fitness": None,
                                   "stagnation_generations": None, "name": ""})
-        per_gen = cfg.population_size * cfg.evaluation.episodes_per_eval
-        gens = self.budget if self.budget_mode == "generations" else math.ceil(self.budget / per_gen)
+        gens = self.budget if self.budget_mode == "generations" else cfg.generations_for_budget(self.budget)
         return cfg.with_overrides({"max_generations": max(1, min(5000, gens))})
 
     def validate(self) -> list[str]:

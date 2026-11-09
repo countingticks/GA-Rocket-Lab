@@ -68,6 +68,10 @@ class MutationCfg:
 class EvaluationCfg:
     episodes_per_eval: int = 1
     seed_policy: str = "per_generation"
+    # GA elites carried into the next generation. True (the historical behaviour): they are simulated again with the
+    # new generation's terrains, so their fitness is comparable with the children's. False: they keep the fitness
+    # of the generation they were scored in and are not simulated (cheaper, but a lucky score is never corrected).
+    reevaluate_elites: bool = True
     val_every: int = 5
     val_episodes: int = 20
     final_episodes: int = 100
@@ -153,6 +157,24 @@ class Config:
     @property
     def episodes_per_generation(self) -> int:
         return self.population_size * self.evaluation.episodes_per_eval
+
+    @property
+    def carries_elites(self) -> bool:
+        """True when elites keep their old fitness and are not simulated again (generations after the first)."""
+        return self.algorithm == "ga" and not self.evaluation.reevaluate_elites and self.elitism > 0
+
+    def episodes_for_generation(self, gen: int) -> int:
+        """Episodes simulated by generation `gen` (0-based)."""
+        n = self.population_size - (self.elitism if gen > 0 and self.carries_elites else 0)
+        return n * self.evaluation.episodes_per_eval
+
+    def generations_for_budget(self, budget: int) -> int:
+        """Smallest number of generations whose simulated episodes reach `budget`."""
+        total, g = 0, 0
+        while total < budget and g < 5000:
+            total += self.episodes_for_generation(g)
+            g += 1
+        return max(1, g)
 
     def validate(self) -> list[str]:
         e: list[str] = []

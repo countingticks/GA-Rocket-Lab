@@ -215,7 +215,8 @@ Grup restrâns, vizibil doar cu **Advanced** și doar în modul de editare. **Bl
 
 | UI | Cheie | Interval | Implicit |
 |---|---|---|---|
-| **Terrains per score** | `evaluation.episodes_per_eval` | 1 – 10 | 1 |
+| **Terrains per evaluation** | `evaluation.episodes_per_eval` | 1 – 10 | 1 |
+| **Re-evaluate elites** | `evaluation.reevaluate_elites` | On / Off | On |
 | **Terrain policy** | `evaluation.seed_policy` | New each generation (`per_generation`) / Fixed (`fixed`) | `per_generation` |
 | **Validate every** | `evaluation.val_every` | 1 – 100 | 5 |
 | **Validation terrains** | `evaluation.val_episodes` | 1 – 100 | 20 |
@@ -224,7 +225,12 @@ Grup restrâns, vizibil doar cu **Advanced** și doar în modul de editare. **Bl
 | **Min on pad** | `evaluation.min_on_pad_rate` | 0 – 1 | 0.9 |
 | **Max episode time** | `evaluation.max_steps` | 200 – 1000 (pas 50) | 1000 |
 
-- **Terrains per score** — câte terenuri (episoade) se joacă pentru un individ; fitness = media lor. Mai multe = mai puțin zgomot („noroc"), dar costul pe generație se înmulțește (buget = P × gens × episodes_per_eval).
+- **Terrains per evaluation** — câte terenuri (episoade) se joacă pentru un individ; fitness = media returnurilor pe ele. **Toți indivizii unei generații zboară exact aceleași terenuri** (*common random numbers*: seed-urile depind doar de `(seed_run, generație, k)`), deci diferențele dintre ei nu vin din „norocul" terenului. Cost: ×E episoade pe generație (buget = P × gens × E); în Experiment cu `budget_mode = episodes`, numărul de generații se micșorează corespunzător, deci comparațiile la buget egal rămân corecte. În modul vizual se văd toate cele E terenuri, unul după altul (episodul curent apare în scena); Turbo și Experiment rulează aceleași E terenuri fără desen.
+  - **De ce contează zgomotul (*winner's curse*).** Cu un singur teren, cel mai bun individ al generației este adesea cel mai *norocos*, nu cel mai bun: scorul lui pe acel teren depășește cu mult scorul real. Exemplu observat: cel mai bun episod de antrenare ≈ 384, dar scorul final al aceluiași individ pe 100 de terenuri noi ≈ 159. Selecția pe astfel de scoruri propagă noroc, nu calitate; media pe E terenuri reduce abaterea standard a zgomotului cu ≈ √E.
+- **Re-evaluate elites** — doar la algoritmul GA, când Elites > 0.
+  - **On** (implicit, comportamentul istoric): elitele trecute în generația următoare sunt simulate din nou pe terenurile *noii* generații, deci fitness-ul lor e comparabil cu al copiilor și un scor norocos dintr-o generație veche nu mai e „moștenit". Costă P × E episoade pe generație (elitele incluse).
+  - **Off**: elitele își păstrează fitness-ul din generația în care au fost evaluate și **nu mai sunt simulate** (se economisesc `Elites × E` episoade pe generație; contorul de episoade numără doar ce s-a simulat cu adevărat). Dezavantaj: un scor norocos rămâne neschimbat și poate domina selecția mult timp. În modul vizual elitele nu mai apar (se văd doar copiii).
+  - Blocat după Start.
 - **Terrain policy** (*seed policy*, *common random numbers*):
   - `per_generation` — seed-ul terenului depinde de `(seed_run, generație, k)`; toți indivizii unei generații zboară pe același teren, dar generația următoare are teren nou. Forțează **generalizare**: nu poți „memora" un singur teren. Dezavantaj: fitness-ul variază și din cauza terenului.
   - `fixed` — aceleași terenuri în toate generațiile. Fitness stabil, dar rețeaua poate **memora** terenul (scor bun la antrenare, slab pe terenuri noi).

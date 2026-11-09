@@ -51,6 +51,9 @@ class Engine:
         self.gen = 0  # index of the next generation to evaluate
         self.pop: np.ndarray | None = None
         self.fitness: np.ndarray | None = None
+        self.outcomes: np.ndarray | None = None  # per-individual outcome / on-pad flag of the last evaluation
+        self.on_pad: np.ndarray | None = None
+        self._carry: tuple[np.ndarray, np.ndarray, np.ndarray | None] | None = None  # elites' (fitness, outcome, on_pad)
         self.n_elite_now = 0  # how many leading rows of `pop` are elites carried over unchanged
         self.parent: np.ndarray | None = None  # hill climbing
         self._pop_ready = False
@@ -135,6 +138,11 @@ class Engine:
         children = mutate(children, self.rng, cfg.mutation, g, cfg.max_generations, self.problem.init_scale)
         self.pop = np.vstack([elite, children]) if e else children
         self.n_elite_now = e
+        self._carry = None
+        if e and cfg.carries_elites:
+            idx = order[:e]
+            self._carry = (self.fitness[idx].copy(), self.outcomes[idx].copy(),
+                           None if self.on_pad is None else self.on_pad[idx].copy())
 
     # ---- one generation ---------------------------------------------------------------------
     def training_seeds(self, gen: int) -> list[int]:
@@ -153,13 +161,24 @@ class Engine:
             self._prepare_population()
         assert self.pop is not None
         cfg, g = self.cfg, self.gen
+        carry = self._carry if g > 0 else None
+        e = len(carry[0]) if carry is not None else 0
         if self.on_population_ready is not None:
-            self.on_population_ready(g, self.n_elite_now, self.pop)
-        res = self.problem.evaluate(self.pop, self.training_seeds(g), on_step, should_stop)
+            if carry is None:
+                self.on_population_ready(g, self.n_elite_now, self.pop)
+            else:  # carried elites are not simulated, so only the children are shown
+                self.on_population_ready(g, 0, self.pop[e:])
+        res = self.problem.evaluate(self.pop[e:], self.training_seeds(g), on_step, should_stop)
         if getattr(res, "aborted", False):
             return None
+        if carry is not None:
+            res.fitness = np.concatenate([carry[0], res.fitness])
+            res.outcomes = np.concatenate([carry[1], res.outcomes])
+            if res.on_pad is not None and carry[2] is not None:
+                res.on_pad = np.concatenate([carry[2], res.on_pad])
         fit = res.fitness
         self.fitness = fit
+        self.outcomes, self.on_pad = res.outcomes, res.on_pad
         best_idx = int(np.argmax(fit))
         best = float(fit[best_idx])
         if best > self.best_ever:
