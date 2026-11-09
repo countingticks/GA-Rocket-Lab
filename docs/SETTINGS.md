@@ -220,13 +220,16 @@ Grup restrâns, vizibil doar cu **Advanced** și doar în modul de editare. **Bl
 | **Validate every** | `evaluation.val_every` | 1 – 100 | 5 |
 | **Validation terrains** | `evaluation.val_episodes` | 1 – 100 | 20 |
 | **Final terrains** | `evaluation.final_episodes` | 10 – 500 | 100 |
+| **Solved needs pad** | `evaluation.require_on_pad` | On / Off | On |
+| **Min on pad** | `evaluation.min_on_pad_rate` | 0 – 1 | 0.9 |
 
 - **Terrains per score** — câte terenuri (episoade) se joacă pentru un individ; fitness = media lor. Mai multe = mai puțin zgomot („noroc"), dar costul pe generație se înmulțește (buget = P × gens × episodes_per_eval).
 - **Terrain policy** (*seed policy*, *common random numbers*):
   - `per_generation` — seed-ul terenului depinde de `(seed_run, generație, k)`; toți indivizii unei generații zboară pe același teren, dar generația următoare are teren nou. Forțează **generalizare**: nu poți „memora" un singur teren. Dezavantaj: fitness-ul variază și din cauza terenului.
   - `fixed` — aceleași terenuri în toate generațiile. Fitness stabil, dar rețeaua poate **memora** terenul (scor bun la antrenare, slab pe terenuri noi).
 - **Validate every / Validation terrains** — la fiecare `N` generații (și în ultima) cel mai bun individ al generației se rejoacă pe `M` terenuri **fixe** de validare (seed-uri 1 000 000 …), diferite de cele de antrenare. Se păstrează individul cu cel mai bun scor de validare din toată rularea (nu neapărat cel din ultima generație). Validare frecventă/mare = alegere mai fiabilă, dar mai scump. Seed-urile de validare sunt mereu aceleași, deci un mic bias de selecție e posibil — de aceea există scorul final.
-- **Final terrains** — scorul raportat: individul cel mai bine validat joacă `final_episodes` terenuri **noi** (seed-uri 1 100 000 …, nefolosite niciodată la antrenare/validare). *Solved* = scor mediu ≥ 200. Acesta e numărul care se compară între variante.
+- **Final terrains** — scorul raportat: individul cel mai bine validat joacă `final_episodes` terenuri **noi** (seed-uri 1 100 000 …, nefolosite niciodată la antrenare/validare). *Solved* = scor mediu ≥ 200 **și** (cu *Solved needs pad* pornit) cel puțin *Min on pad* din aceste terenuri se termină cu aterizare pe platformă. Scorul e numărul care se compară între variante.
+- **Solved needs pad / Min on pad** — criteriu de **succes**, nu de antrenare (fitness-ul rămâne recompensa standard). Cu opțiunea pornită, o rulare e „rezolvată" doar dacă ≥ 90% din cele 100 de terenuri finale se termină cu **ambele picioare pe platformă**; altfel cardul de rezultat spune „Not solved — only N% on pad". Se aplică la scorul final (`h.solved`), la „Solved at generation N" / „Landed reliably" (validarea calculează și rata pe platformă pe cele M terenuri) și la rata de succes din Experiment. **Abatere de la definiția standard Gymnasium** (doar scor mediu ≥ 200): oprește-l (*Solved needs pad* = Off) pentru comparabilitate cu literatura. `target_fitness` rămâne un prag simplu pe scorul de validare. Rezultatele vechi din `experiments_out/` nu sunt recalculate. Doar LunarLander; blocat după Start.
 
 ### Încercat și eliminat: fitness cu bonus pentru platformă
 

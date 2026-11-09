@@ -111,3 +111,52 @@ def test_run_records_on_pad(tmp_path):
     summ = json.loads((s.folder / "summary.json").read_text(encoding="utf-8"))
     assert "final_on_pad_rate" in summ
     assert load_run(s.folder).final_on_pad_rate == h.final_on_pad_rate
+
+
+# ---- "solved" requires landings on the pad ----------------------------------------------------------------
+def test_is_solved_criterion():
+    from ga_rocket_lab.criteria import is_solved, pad_ok
+
+    on = Config.from_dict({"problem": {"name": "lunar_lander"}})  # defaults: require_on_pad, 0.9
+    assert on.evaluation.require_on_pad and on.evaluation.min_on_pad_rate == 0.9
+    assert is_solved(on, 250.0, 0.93, 200.0) is True
+    assert is_solved(on, 250.0, 0.90, 200.0) is True  # boundary counts
+    assert is_solved(on, 250.0, 0.62, 200.0) is False  # score passes, pad rate does not
+    assert is_solved(on, 150.0, 1.0, 200.0) is False
+    assert is_solved(on, 250.0, None, 200.0) is False  # unknown pad rate cannot prove it
+    assert is_solved(on, 250.0, 0.5, None) is None  # problem without a threshold
+    off = on.with_overrides({"evaluation.require_on_pad": False})
+    assert is_solved(off, 250.0, 0.1, 200.0) is True and pad_ok(off, None)
+    other = Config.from_dict({"problem": {"name": "cartpole"}})
+    assert is_solved(other, 480.0, None, 475.0) is True  # the pad rule only applies to LunarLander
+    assert on.with_overrides({"evaluation.min_on_pad_rate": 1.5}).validate()
+
+
+def test_engine_solved_uses_pad_rate(monkeypatch):
+    from ga_rocket_lab.session import RunSession
+
+    cfg = Config.from_dict({"problem": {"name": "lunar_lander"}, "population_size": 4, "max_generations": 1,
+                            "evaluation": {"val_episodes": 2, "final_episodes": 10, "val_every": 1}})
+    s = RunSession(cfg, save=False)
+    for k in range(1):
+        s.run_generation()
+    prob = s.problem
+    fake = (np.full(10, 250.0), np.full(10, LANDED), np.array([True] * 6 + [False] * 4))  # 60% on pad
+    monkeypatch.setattr(prob, "genome_episodes_full", lambda *a, **k: fake)
+    h = s.finish()
+    assert h.final_score == 250.0 and h.final_on_pad_rate == 0.6 and h.solved is False
+    st = s.engine.history.stats[-1]
+    assert st.val_on_pad == st.val_on_pad  # validation recorded a pad rate (not NaN)
+
+
+def test_engine_solved_when_rule_off(monkeypatch):
+    from ga_rocket_lab.session import RunSession
+
+    cfg = Config.from_dict({"problem": {"name": "lunar_lander"}, "population_size": 4, "max_generations": 1,
+                            "evaluation": {"val_episodes": 2, "final_episodes": 10, "val_every": 1,
+                                           "require_on_pad": False}})
+    s = RunSession(cfg, save=False)
+    s.run_generation()
+    fake = (np.full(10, 250.0), np.full(10, LANDED), np.zeros(10, dtype=bool))
+    monkeypatch.setattr(s.problem, "genome_episodes_full", lambda *a, **k: fake)
+    assert s.finish().solved is True

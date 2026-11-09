@@ -35,6 +35,7 @@ class GenerationStats:
     timeout: int
     sigma: float
     wall_time_s: float
+    val_on_pad: float = math.nan  # share of the validation terrains that ended landed on the pad (NaN: not validated / n.a.)
     on_pad: int = 0  # landed with both legs on the pad (subset of `landed`); absent in runs saved before it existed
 
 

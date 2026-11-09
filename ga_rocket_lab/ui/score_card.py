@@ -8,6 +8,8 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
 
+from ..config import Config
+from ..criteria import needs_pad
 from ..ga.history import GenerationStats
 from . import theme
 from .widgets import Card, label
@@ -85,6 +87,7 @@ STAT_TIPS = {
 class ScoreCard(Card):
     def __init__(self) -> None:
         super().__init__()
+        self.pad_min: float | None = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 24, 24, 22)
         lay.setSpacing(0)
@@ -145,13 +148,23 @@ class ScoreCard(Card):
     def _stat(self, name: str, text: str) -> None:
         self.values[name].setText(text)
 
-    def show_stats(self, s: GenerationStats, last_val: float, max_gen: int) -> None:
+    def set_criterion(self, cfg: Config) -> None:
+        """The pad rule of the run being shown (None when landing anywhere counts)."""
+        self.pad_min = cfg.evaluation.min_on_pad_rate if needs_pad(cfg) else None
+
+    def show_stats(self, s: GenerationStats, last_val: float, max_gen: int, last_pad: float = math.nan) -> None:
         self.k.setText("Best score")
-        reliable = not math.isnan(last_val) and last_val >= SOLVED
+        score_ok = not math.isnan(last_val) and last_val >= SOLVED
+        pad_known = not math.isnan(last_pad)
+        pad_ok = self.pad_min is None or (pad_known and last_pad + 1e-9 >= self.pad_min)
+        reliable = score_ok and pad_ok
         self.hero.setText(fmt(s.best_ever))
         theme.set_variant(self.hero, "tone", "")
         if reliable:
-            self.sub.setText(f'<span style="color:{theme.GOOD}">Landed reliably</span> · validated {fmt(last_val)}')
+            self.sub.setText(f'<span style="color:{theme.GOOD}">Landed reliably</span> · validated {fmt(last_val)}'
+                             + ("" if self.pad_min is None else f" · {round(100 * last_pad)}% on pad"))
+        elif score_ok and pad_known:
+            self.sub.setText(f"Score passes, but only {round(100 * last_pad)}% land on the pad")
         else:
             self.sub.setText("Not landing reliably yet")
         self.track.set_value(s.best_ever, reliable)
@@ -162,9 +175,9 @@ class ScoreCard(Card):
         self._stat("Episodes", fmt_int(s.evals_total))
         self._stat("Elapsed", fmt_time(s.wall_time_s))
 
-    def show_individual(self, s: GenerationStats, max_gen: int, last_val: float) -> None:
+    def show_individual(self, s: GenerationStats, max_gen: int, last_val: float, last_pad: float = math.nan) -> None:
         """Replay: the numbers of the replayed generation's best individual."""
-        self.show_stats(s, last_val, max_gen)
+        self.show_stats(s, last_val, max_gen, last_pad)
         self.k.setText(f"Best of generation {s.gen}")
         self.hero.setText(fmt(s.best))
         self.sub.setText(f"Average of that generation {fmt(s.mean)}")

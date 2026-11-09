@@ -71,6 +71,10 @@ class EvaluationCfg:
     val_every: int = 5
     val_episodes: int = 20
     final_episodes: int = 100
+    # "Solved" (LunarLander): mean return >= 200 AND this share of the final terrains ends LANDED on the pad.
+    # Off = the standard Gymnasium definition (score only). A success criterion, not a training fitness.
+    require_on_pad: bool = True
+    min_on_pad_rate: float = 0.9
 
 
 @dataclass(frozen=True)
@@ -206,6 +210,8 @@ class Config:
             e.append("Validation episodes must be between 1 and 100.")
         if not 10 <= ev.final_episodes <= 500:
             e.append("Final episodes must be between 10 and 500.")
+        if not 0.0 <= ev.min_on_pad_rate <= 1.0:
+            e.append("Minimum on-pad rate must be between 0 and 1.")
         net = self.network
         if not 1 <= len(net.hidden) <= 3:
             e.append("Use 1 to 3 hidden layers.")

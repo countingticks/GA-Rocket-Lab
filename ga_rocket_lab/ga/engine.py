@@ -9,6 +9,7 @@ from typing import Callable
 import numpy as np
 
 from ..config import Config, apply_tweaks, is_tweakable
+from ..criteria import is_solved
 from ..problems.base import Problem
 from ..sim.snapshot import CRASHED, LANDED, OUT_OF_BOUNDS, TIMEOUT, Snapshot
 from . import baselines
@@ -58,6 +59,7 @@ class Engine:
         self.best_val = -math.inf
         self.best_val_genome: np.ndarray | None = None
         self.last_val_gen = -1
+        self.last_val_pad = math.nan
         self.evals_total = 0
         self.env_steps_total = 0
         self.active_time = 0.0
@@ -183,7 +185,8 @@ class Engine:
         self.active_time += time.perf_counter() - t0 - (self.paused_time - pause0)
         stats = GenerationStats(
             gen=g, best=best, mean=float(fit.mean()), median=float(np.median(fit)), worst=float(fit.min()),
-            std=float(fit.std()), best_ever=self.best_ever, val_score=val, diversity_std=div_std,
+            std=float(fit.std()), best_ever=self.best_ever, val_score=val, val_on_pad=self.last_val_pad if not math.isnan(val) else math.nan,
+            diversity_std=div_std,
             diversity_dist=div_dist, evals_total=self.evals_total, env_steps_total=self.env_steps_total,
             landed=int((oc == LANDED).sum()), crashed=int((oc == CRASHED).sum()),
             out_of_bounds=int((oc == OUT_OF_BOUNDS).sum()), timeout=int((oc == TIMEOUT).sum()),
@@ -206,7 +209,12 @@ class Engine:
 
     def _validate(self, genome: np.ndarray, g: int) -> float:
         n = self.cfg.evaluation.val_episodes
-        score = self.problem.score_genome(genome, val_seeds(n))
+        sp = getattr(self.problem, "score_and_pad", None)
+        if sp is not None:
+            score, rate = sp(genome, val_seeds(n))
+        else:
+            score, rate = self.problem.score_genome(genome, val_seeds(n)), None
+        self.last_val_pad = math.nan if rate is None else rate
         self.last_val_gen = g
         if score > self.best_val:
             self.best_val, self.best_val_genome = score, genome.copy()
@@ -241,7 +249,6 @@ class Engine:
         h.status = "finished" if natural else "stopped"
         if not cancelled:
             h.final_score = float(score)
-            thr = self.problem.solved_threshold
-            h.solved = None if thr is None else bool(score >= thr)
+            h.solved = is_solved(self.cfg, float(score), h.final_on_pad_rate, self.problem.solved_threshold)
         h.total_time_s = self.active_time
         return h

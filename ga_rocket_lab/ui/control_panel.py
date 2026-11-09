@@ -452,6 +452,12 @@ class ControlPanel(QWidget):
         self._spin(g, "evaluation.val_every", "Validate every", 1, 100, "Validate the best individual every N generations.", adv=True)
         self._spin(g, "evaluation.val_episodes", "Validation terrains", 1, 100, "Fresh terrains used by each validation.", adv=True)
         self._spin(g, "evaluation.final_episodes", "Final terrains", 10, 500, "Terrains used for the final score.", adv=True)
+        self._check(g, "evaluation.require_on_pad", "Solved needs pad",
+                    "A run counts as solved only if the rockets land on the pad, not just beside it (stricter than the "
+                    "standard Gymnasium definition). Fixed after Start.", adv=True)
+        self._spin(g, "evaluation.min_on_pad_rate", "Min on pad", 0.0, 1.0,
+                   "Share of the final terrains that must end landed on the pad.", adv=True, step=0.05, decimals=2,
+                   is_int=False, visible_fn=lambda p: bool(p._val("evaluation.require_on_pad")))
         self.evaluation_group = g
 
     # ---- reading / writing ---------------------------------------------------------------------

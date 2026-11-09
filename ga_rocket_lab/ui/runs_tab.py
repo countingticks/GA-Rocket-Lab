@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QInp
 
 from ..champion import load_champion
 from ..config import Config
+from ..criteria import is_solved
 from ..ga.history import ConfigChange, read_stats_csv
 from ..paths import champions_dir, runs_dir
 from . import theme
@@ -150,7 +151,7 @@ class RunsModel(QAbstractTableModel):
             if c == 1:
                 return QColor(theme.INK)
             if c == 5:
-                return QColor(theme.GOOD if (r.final_score is not None and r.final_score >= SOLVED) else theme.INK_2)
+                return QColor(theme.GOOD if (r.final_score is not None and r.final_score >= SOLVED and r.solved is not False) else theme.INK_2)
             if c == 6:
                 return QColor(r.result_color)
             return QColor(theme.INK_2)
@@ -424,7 +425,7 @@ class RunsPage(QWidget):
             return None
         try:
             for s in read_stats_csv(r.folder / "stats.csv"):
-                if s.val_score == s.val_score and s.val_score >= SOLVED:
+                if s.val_score == s.val_score and (r.cfg is None or is_solved(r.cfg, s.val_score, s.val_on_pad, SOLVED)):
                     return s.gen
         except Exception:
             return None
@@ -454,8 +455,12 @@ class RunsPage(QWidget):
             at = f" at generation {g}" if g is not None else ""
             self.d_sub.setText(f'<span style="color:{theme.GOOD}">Solved</span>{at} · {dur}')
         else:
-            self.d_sub.setText(f"{r.result.split(' · ')[0]} · {r.gens} generations · {dur}")
-        if r.on_pad_rate is not None and not r.live:
+            head = r.result.split(' · ')[0]
+            if (head == "Not solved" and r.on_pad_rate is not None and r.final_score is not None
+                    and r.final_score >= SOLVED):
+                head = f"Not solved — only {round(100 * r.on_pad_rate)}% on pad"
+            self.d_sub.setText(f"{head} · {r.gens} generations · {dur}")
+        if r.on_pad_rate is not None and not r.live and "% on pad" not in self.d_sub.text():
             self.d_sub.setText(self.d_sub.text() + f" · {round(100 * r.on_pad_rate)}% on pad")
         ok = self.can_load_config() and not r.live
         self.btn_use.setEnabled(has and ok)

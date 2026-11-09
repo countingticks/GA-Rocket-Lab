@@ -16,6 +16,7 @@ from typing import Any, Callable
 import numpy as np
 
 from ..config import Config
+from ..criteria import is_solved
 from ..paths import PROJECT_ROOT, experiments_dir
 
 RUN_SEED_BASE = 1000
@@ -131,7 +132,7 @@ def execute_run(task: tuple[dict, str, str]) -> dict:
     ets = None
     if thr is not None:
         for s in h.stats:
-            if s.val_score == s.val_score and s.val_score >= thr:
+            if s.val_score == s.val_score and is_solved(cfg, s.val_score, s.val_on_pad, thr):
                 ets = s.evals_total
                 break
     res = {"variant": variant, "seed": cfg.seed, "final_score": h.final_score, "solved": h.solved,

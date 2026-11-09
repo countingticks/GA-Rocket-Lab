@@ -10,7 +10,7 @@ import numpy as np
 from ..config import Config
 from ..nn.mlp import MLP
 from ..sim.population_runner import Group, Lockstep
-from ..sim.snapshot import Snapshot
+from ..sim.snapshot import LANDED, Snapshot
 from .base import EvalResult
 
 
@@ -126,6 +126,14 @@ class GymControlProblem:
             if progress:
                 progress(len(rewards), len(seeds))
         return np.array(rewards), np.array(outcomes, dtype=np.int64), np.array(pads, dtype=bool)
+
+    def score_and_pad(self, genome: np.ndarray, seeds: list[int], progress=None, should_stop=None):
+        """(mean env return, share of episodes that ended LANDED on the pad or None when the problem has no pad)."""
+        r, oc, pad = self._episodes_raw(genome, seeds, progress, should_stop)
+        if not len(r):
+            return float("nan"), None
+        rate = float((pad & (oc == LANDED)).mean()) if self.pad_fn is not None else None
+        return float(r.mean()), rate
 
     def score_genome(self, genome: np.ndarray, seeds: list[int], progress=None, should_stop=None) -> float:
         r, _, _ = self._episodes_raw(genome, seeds, progress, should_stop)

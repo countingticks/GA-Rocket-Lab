@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFileDia
 
 from ..champion import load_champions
 from ..config import Config
+from ..criteria import is_solved, needs_pad, pad_ok
 from ..ga.engine import episode_seed
 from ..ga.history import GenerationStats
 from ..paths import champions_dir, presets_dir, runs_dir
@@ -87,6 +88,7 @@ class MainWindow(QMainWindow):
         self.stats: list[GenerationStats] = []
         self.changes: list = []
         self.last_val = math.nan
+        self.last_val_pad = math.nan
         self.speed = 1.0
         self._prev_state = IDLE
         self._reset_after_finish = False
@@ -535,7 +537,7 @@ class MainWindow(QMainWindow):
         cfg = self.panel.config()
         self.run_cfg = self.cur_cfg = cfg
         self.settings.setValue("config", cfg.to_json())
-        self.stats, self.changes, self.last_val = [], [], math.nan
+        self.stats, self.changes, self.last_val, self.last_val_pad = [], [], math.nan, math.nan
         self.fitness.clear()
         self.diversity.set_stats([])
         self.score.reset("Starting…")
@@ -641,7 +643,7 @@ class MainWindow(QMainWindow):
     def _go_idle(self) -> None:
         self.worker = None
         self.session = None
-        self.stats, self.changes, self.last_val = [], [], math.nan
+        self.stats, self.changes, self.last_val, self.last_val_pad = [], [], math.nan, math.nan
         self.fitness.clear()
         self.diversity.set_stats([])
         self.score.reset()
@@ -702,10 +704,12 @@ class MainWindow(QMainWindow):
         self.stats.append(s)
         if not math.isnan(s.val_score):
             self.last_val = s.val_score
+            self.last_val_pad = s.val_on_pad
         self.fitness.set_stats(self.stats)
         self.diversity.set_stats(self.stats)
         if self.state != REPLAY:
-            self.score.show_stats(s, self.last_val, self.cur_cfg.max_generations)
+            self.score.set_criterion(self.cur_cfg)
+            self.score.show_stats(s, self.last_val, self.cur_cfg.max_generations, self.last_val_pad)
         self.runs_tab.update_live(len(self.stats), s.best_ever, s.wall_time_s, bool(self.changes))
         if self.state == PAUSED:
             self._set_state(PAUSED)
@@ -726,7 +730,7 @@ class MainWindow(QMainWindow):
 
     def _solved_generation(self) -> int | None:
         for s in self.stats:
-            if not math.isnan(s.val_score) and s.val_score >= SOLVED:
+            if not math.isnan(s.val_score) and is_solved(self.run_cfg, s.val_score, s.val_on_pad, SOLVED):
                 return s.gen
         return None
 
@@ -734,16 +738,23 @@ class MainWindow(QMainWindow):
         h = self.session.history if self.session else None
         score = h.final_score if h is not None else None
         solved = bool(h.solved) if h is not None and h.solved is not None else False
+        n = self.run_cfg.evaluation.final_episodes
+        sub = f"Averaged over {n} new terrains"
+        rate = h.final_on_pad_rate if h is not None else None
+        if needs_pad(self.run_cfg) and rate is not None:
+            sub += f" · {round(100 * rate)}% on pad"
         if score is None:
             text, sub = f"Stopped at generation {len(self.stats)}", "No final score was computed"
         elif solved:
             g = self._solved_generation()
             text = f"Solved at generation {g}" if g is not None else "Solved"
-            sub = f"Averaged over {self.run_cfg.evaluation.final_episodes} new terrains"
         elif h is not None and h.status == "stopped":
-            text, sub = f"Stopped at generation {len(self.stats)}", f"Averaged over {self.run_cfg.evaluation.final_episodes} new terrains"
+            text = f"Stopped at generation {len(self.stats)}"
+        elif score >= SOLVED and needs_pad(self.run_cfg) and not pad_ok(self.run_cfg, rate):
+            text = "Not solved"
+            sub = f"Not solved — only {round(100 * (rate or 0))}% on pad"
         else:
-            text, sub = "Not solved", f"Averaged over {self.run_cfg.evaluation.final_episodes} new terrains"
+            text = "Not solved"
         self.scene.show_result(score, solved, text, sub)
         self.sim.set_hud(None)
 
@@ -873,7 +884,8 @@ class MainWindow(QMainWindow):
         self.scene.show_replay(gen, self.stats[gen].best)
         self.network.set_network(cfg.network.hidden, cfg.network.activation, genome)
         self._sync_caption()
-        self.score.show_individual(self.stats[gen], self.cur_cfg.max_generations, self.last_val)
+        self.score.set_criterion(self.cur_cfg)
+        self.score.show_individual(self.stats[gen], self.cur_cfg.max_generations, self.last_val, self.last_val_pad)
         w = ReplayWorker(cfg, genome, seed, self.speed)
         self.replay_worker = w
         w.frame.connect(self._on_replay_frame)
@@ -906,7 +918,8 @@ class MainWindow(QMainWindow):
         self._show_train_network()
         self.scene.hide_replay()
         if self.stats:
-            self.score.show_stats(self.stats[-1], self.last_val, self.cur_cfg.max_generations)
+            self.score.set_criterion(self.cur_cfg)
+            self.score.show_stats(self.stats[-1], self.last_val, self.cur_cfg.max_generations, self.last_val_pad)
         self._set_state(self._prev_state)
         if self._prev_state == FINISHED:
             self.sim.set_hud(None)
