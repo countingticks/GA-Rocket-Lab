@@ -1,0 +1,126 @@
+120 runs, 15 workers, output D:\Repos\University\An 1\Sem 1\ES\Proiect\GA-Rocket-Lab\experiments_out\20261109-122209_rq7_evaluation_noise
+[1/120] elapsed 2.7 min, ETA 323.8 min
+[3/120] elapsed 3.0 min, ETA 117.3 min
+[5/120] elapsed 3.2 min, ETA 73.5 min
+[6/120] elapsed 3.3 min, ETA 63.3 min
+[7/120] elapsed 3.6 min, ETA 58.4 min
+[9/120] elapsed 4.0 min, ETA 49.3 min
+[10/120] elapsed 5.3 min, ETA 58.1 min
+[11/120] elapsed 5.5 min, ETA 54.4 min
+[12/120] elapsed 5.9 min, ETA 53.0 min
+[13/120] elapsed 6.2 min, ETA 50.6 min
+[14/120] elapsed 6.3 min, ETA 47.6 min
+[16/120] elapsed 6.4 min, ETA 41.8 min
+[17/120] elapsed 6.6 min, ETA 39.9 min
+[20/120] elapsed 6.7 min, ETA 33.5 min
+[21/120] elapsed 6.8 min, ETA 32.1 min
+[22/120] elapsed 7.5 min, ETA 33.4 min
+[23/120] elapsed 8.4 min, ETA 35.4 min
+[24/120] elapsed 8.6 min, ETA 34.5 min
+[25/120] elapsed 9.5 min, ETA 35.9 min
+[26/120] elapsed 9.7 min, ETA 35.1 min
+[27/120] elapsed 10.0 min, ETA 34.3 min
+[28/120] elapsed 10.0 min, ETA 33.0 min
+[30/120] elapsed 11.1 min, ETA 33.2 min
+[31/120] elapsed 11.5 min, ETA 33.0 min
+[32/120] elapsed 11.7 min, ETA 32.1 min
+[34/120] elapsed 11.8 min, ETA 29.9 min
+[35/120] elapsed 12.2 min, ETA 29.6 min
+[36/120] elapsed 12.5 min, ETA 29.2 min
+[37/120] elapsed 12.6 min, ETA 28.3 min
+[38/120] elapsed 13.4 min, ETA 29.0 min
+[39/120] elapsed 13.5 min, ETA 28.1 min
+[40/120] elapsed 13.7 min, ETA 27.5 min
+[41/120] elapsed 14.0 min, ETA 26.9 min
+[42/120] elapsed 14.3 min, ETA 26.6 min
+[43/120] elapsed 14.5 min, ETA 25.9 min
+[46/120] elapsed 15.2 min, ETA 24.4 min
+[47/120] elapsed 16.3 min, ETA 25.3 min
+[48/120] elapsed 16.5 min, ETA 24.7 min
+[50/120] elapsed 16.9 min, ETA 23.7 min
+[51/120] elapsed 17.0 min, ETA 23.0 min
+[53/120] elapsed 18.0 min, ETA 22.7 min
+[54/120] elapsed 19.1 min, ETA 23.3 min
+[55/120] elapsed 19.3 min, ETA 22.8 min
+[56/120] elapsed 19.6 min, ETA 22.4 min
+[57/120] elapsed 19.8 min, ETA 21.9 min
+[58/120] elapsed 19.9 min, ETA 21.3 min
+[59/120] elapsed 20.1 min, ETA 20.8 min
+[60/120] elapsed 20.3 min, ETA 20.3 min
+[62/120] elapsed 20.4 min, ETA 19.1 min
+[63/120] elapsed 20.5 min, ETA 18.5 min
+[64/120] elapsed 21.3 min, ETA 18.7 min
+[65/120] elapsed 21.8 min, ETA 18.5 min
+[66/120] elapsed 22.2 min, ETA 18.1 min
+[67/120] elapsed 22.4 min, ETA 17.7 min
+[68/120] elapsed 23.0 min, ETA 17.6 min
+[69/120] elapsed 23.2 min, ETA 17.2 min
+[70/120] elapsed 23.8 min, ETA 17.0 min
+[71/120] elapsed 24.0 min, ETA 16.6 min
+[72/120] elapsed 24.2 min, ETA 16.2 min
+[73/120] elapsed 24.4 min, ETA 15.7 min
+[75/120] elapsed 24.5 min, ETA 14.7 min
+[76/120] elapsed 24.7 min, ETA 14.3 min
+[77/120] elapsed 25.1 min, ETA 14.0 min
+[79/120] elapsed 25.3 min, ETA 13.1 min
+[80/120] elapsed 25.9 min, ETA 13.0 min
+[81/120] elapsed 26.6 min, ETA 12.8 min
+[82/120] elapsed 27.4 min, ETA 12.7 min
+[83/120] elapsed 27.5 min, ETA 12.3 min
+[84/120] elapsed 27.7 min, ETA 11.9 min
+[85/120] elapsed 28.0 min, ETA 11.5 min
+[87/120] elapsed 28.4 min, ETA 10.8 min
+[89/120] elapsed 28.8 min, ETA 10.0 min
+[90/120] elapsed 28.9 min, ETA 9.6 min
+[91/120] elapsed 29.2 min, ETA 9.3 min
+[92/120] elapsed 29.4 min, ETA 8.9 min
+[93/120] elapsed 29.7 min, ETA 8.6 min
+[94/120] elapsed 30.0 min, ETA 8.3 min
+[95/120] elapsed 30.8 min, ETA 8.1 min
+[96/120] elapsed 31.1 min, ETA 7.8 min
+[98/120] elapsed 32.0 min, ETA 7.2 min
+[100/120] elapsed 32.1 min, ETA 6.4 min
+[101/120] elapsed 32.2 min, ETA 6.1 min
+[102/120] elapsed 32.3 min, ETA 5.7 min
+[103/120] elapsed 32.6 min, ETA 5.4 min
+[104/120] elapsed 32.9 min, ETA 5.1 min
+[105/120] elapsed 33.1 min, ETA 4.7 min
+[106/120] elapsed 33.3 min, ETA 4.4 min
+[107/120] elapsed 33.6 min, ETA 4.1 min
+[109/120] elapsed 34.1 min, ETA 3.4 min
+[110/120] elapsed 34.4 min, ETA 3.1 min
+[111/120] elapsed 34.6 min, ETA 2.8 min
+[112/120] elapsed 34.8 min, ETA 2.5 min
+[113/120] elapsed 34.9 min, ETA 2.2 min
+[114/120] elapsed 35.3 min, ETA 1.9 min
+[115/120] elapsed 35.4 min, ETA 1.5 min
+[116/120] elapsed 36.2 min, ETA 1.2 min
+[117/120] elapsed 37.3 min, ETA 1.0 min
+[118/120] elapsed 37.6 min, ETA 0.6 min
+[119/120] elapsed 37.7 min, ETA 0.3 min
+[120/120] elapsed 38.4 min, ETA 0.0 min
+results written: summary.csv, pairwise_tests.csv, summary.md, boxplot.png, convergence.png
+## rq7_evaluation_noise
+
+Runs per variant: 30. Score = mean reward of the best-validated individual on 100 fresh terrains.
+
+| Variant | Runs | Mean ± std | Median | Min | Max | Success rate | Episodes to solve | Mean time | On pad |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 terrain | 30 | 155.6 ± 116.1 | 211.2 | -61.0 | 272.8 | 13% | 12050 | 329 s | 50% |
+| 3 terrains | 30 | 150.3 ± 129.3 | 227.3 | -79.4 | 275.7 | 30% | 16575 | 295 s | 52% |
+| 1 terrain, elites carried over | 30 | -37.6 ± 90.1 | -70.1 | -150.8 | 184.1 | 0% | – | 213 s | 8% |
+| 3 terrains, elites carried over | 30 | 28.0 ± 123.4 | -29.1 | -126.5 | 265.9 | 3% | 5190 | 224 s | 21% |
+
+Kruskal–Wallis across variants: H = 43.63, p = 1.81e-09.
+
+Pairwise Mann–Whitney U (two-sided, Holm-corrected):
+
+| A | B | U | p (Holm) | Cliff's δ | Verdict |
+|---|---|---|---|---|---|
+| 1 terrain | 3 terrains | 418 | 0.6414 | -0.07 | no significant difference |
+| 1 terrain | 1 terrain, elites carried over | 809 | 0.0000 | +0.80 | 1 terrain better (large) |
+| 1 terrain | 3 terrains, elites carried over | 705 | 0.0007 | +0.57 | 1 terrain better (large) |
+| 3 terrains | 1 terrain, elites carried over | 790 | 0.0000 | +0.76 | 3 terrains better (large) |
+| 3 terrains | 3 terrains, elites carried over | 699 | 0.0007 | +0.55 | 3 terrains better (large) |
+| 1 terrain, elites carried over | 3 terrains, elites carried over | 287 | 0.0326 | -0.36 | 3 terrains, elites carried over better (medium) |
+

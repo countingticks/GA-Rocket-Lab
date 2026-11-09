@@ -1,0 +1,26 @@
+run 'ga-new-default-p100'  genes=212  P=100  G=400
+gen    0  best     -6.80  mean   -687.34  best_ever     -6.80  val   -190.7  landed   0  on_pad   0  t   21.3s
+gen   20  best    232.22  mean    -87.28  best_ever    249.04  val   -208.2  landed   7  on_pad   3  t   78.8s
+gen   40  best    193.35  mean   -109.05  best_ever    274.06  val   -135.9  landed   4  on_pad   0  t  143.7s
+gen   60  best    277.73  mean    106.31  best_ever    308.33  val     64.8  landed  53  on_pad  35  t  258.7s
+gen   80  best    295.03  mean    184.69  best_ever    315.44  val     22.1  landed  66  on_pad  38  t  384.1s
+gen  100  best    287.32  mean    198.04  best_ever    322.32  val     68.2  landed  70  on_pad  66  t  529.1s
+gen  120  best    296.09  mean    148.67  best_ever    322.32  val    123.8  landed  61  on_pad  37  t  685.8s
+gen  140  best    302.69  mean    118.36  best_ever    322.32  val    139.2  landed  35  on_pad  28  t  826.0s
+gen  160  best    256.06  mean    169.59  best_ever    327.20  val    209.1  landed  75  on_pad  54  t  962.6s
+gen  180  best    268.98  mean    183.81  best_ever    327.20  val    105.2  landed  76  on_pad  64  t 1087.1s
+gen  200  best    288.56  mean    161.30  best_ever    327.20  val    175.1  landed  58  on_pad  35  t 1209.5s
+gen  220  best    253.89  mean    194.76  best_ever    327.20  val    200.3  landed  83  on_pad  74  t 1232.6s
+gen  240  best    312.64  mean    162.36  best_ever    327.20  val     62.2  landed  53  on_pad  38  t 1256.1s
+gen  260  best    292.72  mean     84.44  best_ever    327.20  val     21.8  landed  36  on_pad  29  t 1280.9s
+gen  280  best    285.99  mean    -41.45  best_ever    327.20  val    232.1  landed  11  on_pad   7  t 1334.8s
+gen  300  best    294.78  mean     71.75  best_ever    328.89  val    195.3  landed  35  on_pad  22  t 1451.8s
+gen  320  best    299.52  mean    186.62  best_ever    328.89  val    195.6  landed  63  on_pad  55  t 1595.4s
+gen  340  best    307.51  mean    130.33  best_ever    328.89  val     92.7  landed  47  on_pad  37  t 1719.5s
+gen  360  best    270.81  mean    185.84  best_ever    328.89  val    196.9  landed  79  on_pad  48  t 1844.1s
+gen  380  best    315.93  mean     82.35  best_ever    328.89  val    256.4  landed  37  on_pad  14  t 1980.7s
+gen  399  best    261.83  mean     98.86  best_ever    328.89  val    215.7  landed  47  on_pad  25  t 2067.3s
+final on-pad rate 82% (landed 93%)
+ok: status=finished final_score=254.20407942694484 solved=False best_val=257.01 time=2067.3s
+saved to D:\Repos\University\An 1\Sem 1\ES\Proiect\GA-Rocket-Lab\runs\20261109-154309_ga-new-default-p100
+DONE

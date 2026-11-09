@@ -1,0 +1,155 @@
+150 runs, 14 workers, output D:\Repos\University\An 1\Sem 1\ES\Proiect\GA-Rocket-Lab\experiments_out\20261109-154213_rq12_architecture
+[1/150] elapsed 3.9 min, ETA 583.9 min
+[2/150] elapsed 5.4 min, ETA 402.7 min
+[3/150] elapsed 6.2 min, ETA 304.3 min
+[5/150] elapsed 6.5 min, ETA 187.8 min
+[6/150] elapsed 6.7 min, ETA 160.8 min
+[7/150] elapsed 7.4 min, ETA 151.1 min
+[8/150] elapsed 7.5 min, ETA 132.9 min
+[9/150] elapsed 7.8 min, ETA 122.7 min
+[10/150] elapsed 7.9 min, ETA 111.3 min
+[11/150] elapsed 8.5 min, ETA 107.0 min
+[12/150] elapsed 8.9 min, ETA 101.8 min
+[13/150] elapsed 9.7 min, ETA 102.3 min
+[14/150] elapsed 10.0 min, ETA 97.5 min
+[15/150] elapsed 13.3 min, ETA 119.5 min
+[17/150] elapsed 13.7 min, ETA 107.2 min
+[18/150] elapsed 14.0 min, ETA 102.4 min
+[19/150] elapsed 14.3 min, ETA 98.6 min
+[20/150] elapsed 14.6 min, ETA 94.6 min
+[23/150] elapsed 15.3 min, ETA 84.5 min
+[24/150] elapsed 15.5 min, ETA 81.6 min
+[25/150] elapsed 16.3 min, ETA 81.7 min
+[26/150] elapsed 17.8 min, ETA 84.9 min
+[29/150] elapsed 18.4 min, ETA 76.9 min
+[30/150] elapsed 18.8 min, ETA 75.2 min
+[31/150] elapsed 20.5 min, ETA 78.7 min
+[32/150] elapsed 20.6 min, ETA 76.0 min
+[34/150] elapsed 21.1 min, ETA 72.0 min
+[35/150] elapsed 22.4 min, ETA 73.6 min
+[36/150] elapsed 22.5 min, ETA 71.3 min
+[37/150] elapsed 23.1 min, ETA 70.5 min
+[38/150] elapsed 23.7 min, ETA 69.9 min
+[39/150] elapsed 23.8 min, ETA 67.7 min
+[40/150] elapsed 26.1 min, ETA 71.7 min
+[42/150] elapsed 26.4 min, ETA 68.0 min
+[43/150] elapsed 27.4 min, ETA 68.1 min
+[45/150] elapsed 27.6 min, ETA 64.5 min
+[46/150] elapsed 27.8 min, ETA 62.9 min
+[47/150] elapsed 28.7 min, ETA 62.9 min
+[48/150] elapsed 29.1 min, ETA 61.7 min
+[49/150] elapsed 30.1 min, ETA 62.0 min
+[50/150] elapsed 30.7 min, ETA 61.4 min
+[51/150] elapsed 31.1 min, ETA 60.4 min
+[53/150] elapsed 31.5 min, ETA 57.7 min
+[54/150] elapsed 32.3 min, ETA 57.5 min
+[55/150] elapsed 32.5 min, ETA 56.2 min
+[56/150] elapsed 33.7 min, ETA 56.5 min
+[57/150] elapsed 34.0 min, ETA 55.4 min
+[58/150] elapsed 35.7 min, ETA 56.6 min
+[59/150] elapsed 36.2 min, ETA 55.8 min
+[60/150] elapsed 36.6 min, ETA 54.8 min
+[62/150] elapsed 36.9 min, ETA 52.4 min
+[63/150] elapsed 37.2 min, ETA 51.4 min
+[64/150] elapsed 37.4 min, ETA 50.2 min
+[65/150] elapsed 37.8 min, ETA 49.4 min
+[67/150] elapsed 38.7 min, ETA 47.9 min
+[68/150] elapsed 39.1 min, ETA 47.1 min
+[69/150] elapsed 40.0 min, ETA 46.9 min
+[70/150] elapsed 40.2 min, ETA 45.9 min
+[71/150] elapsed 41.8 min, ETA 46.5 min
+[72/150] elapsed 42.5 min, ETA 46.1 min
+[73/150] elapsed 42.9 min, ETA 45.2 min
+[74/150] elapsed 43.5 min, ETA 44.7 min
+[75/150] elapsed 44.0 min, ETA 44.0 min
+[76/150] elapsed 44.3 min, ETA 43.1 min
+[77/150] elapsed 44.5 min, ETA 42.2 min
+[79/150] elapsed 45.3 min, ETA 40.7 min
+[80/150] elapsed 45.5 min, ETA 39.9 min
+[81/150] elapsed 45.7 min, ETA 38.9 min
+[82/150] elapsed 46.8 min, ETA 38.8 min
+[83/150] elapsed 47.8 min, ETA 38.6 min
+[85/150] elapsed 50.3 min, ETA 38.4 min
+[86/150] elapsed 50.9 min, ETA 37.9 min
+[88/150] elapsed 51.0 min, ETA 35.9 min
+[90/150] elapsed 51.3 min, ETA 34.2 min
+[91/150] elapsed 51.5 min, ETA 33.4 min
+[92/150] elapsed 53.1 min, ETA 33.5 min
+[93/150] elapsed 53.9 min, ETA 33.0 min
+[94/150] elapsed 54.0 min, ETA 32.2 min
+[96/150] elapsed 54.8 min, ETA 30.8 min
+[97/150] elapsed 55.5 min, ETA 30.3 min
+[99/150] elapsed 56.5 min, ETA 29.1 min
+[100/150] elapsed 57.8 min, ETA 28.9 min
+[102/150] elapsed 58.1 min, ETA 27.3 min
+[103/150] elapsed 58.4 min, ETA 26.6 min
+[104/150] elapsed 59.1 min, ETA 26.1 min
+[105/150] elapsed 59.3 min, ETA 25.4 min
+[106/150] elapsed 59.9 min, ETA 24.9 min
+[107/150] elapsed 60.6 min, ETA 24.4 min
+[108/150] elapsed 61.4 min, ETA 23.9 min
+[109/150] elapsed 61.6 min, ETA 23.2 min
+[110/150] elapsed 63.0 min, ETA 22.9 min
+[111/150] elapsed 63.1 min, ETA 22.2 min
+[112/150] elapsed 63.7 min, ETA 21.6 min
+[113/150] elapsed 64.0 min, ETA 21.0 min
+[114/150] elapsed 64.7 min, ETA 20.4 min
+[115/150] elapsed 64.8 min, ETA 19.7 min
+[117/150] elapsed 65.3 min, ETA 18.4 min
+[118/150] elapsed 65.6 min, ETA 17.8 min
+[119/150] elapsed 65.9 min, ETA 17.2 min
+[120/150] elapsed 66.3 min, ETA 16.6 min
+[121/150] elapsed 66.5 min, ETA 15.9 min
+[122/150] elapsed 67.3 min, ETA 15.5 min
+[124/150] elapsed 67.5 min, ETA 14.1 min
+[125/150] elapsed 68.7 min, ETA 13.7 min
+[127/150] elapsed 69.4 min, ETA 12.6 min
+[129/150] elapsed 70.4 min, ETA 11.5 min
+[130/150] elapsed 70.5 min, ETA 10.8 min
+[131/150] elapsed 71.4 min, ETA 10.3 min
+[132/150] elapsed 72.2 min, ETA 9.8 min
+[133/150] elapsed 72.3 min, ETA 9.2 min
+[134/150] elapsed 72.5 min, ETA 8.7 min
+[135/150] elapsed 73.0 min, ETA 8.1 min
+[137/150] elapsed 73.3 min, ETA 7.0 min
+[138/150] elapsed 73.4 min, ETA 6.4 min
+[139/150] elapsed 73.8 min, ETA 5.8 min
+[140/150] elapsed 74.1 min, ETA 5.3 min
+[141/150] elapsed 74.7 min, ETA 4.8 min
+[143/150] elapsed 75.0 min, ETA 3.7 min
+[144/150] elapsed 75.6 min, ETA 3.2 min
+[146/150] elapsed 76.1 min, ETA 2.1 min
+[147/150] elapsed 76.2 min, ETA 1.6 min
+[148/150] elapsed 76.6 min, ETA 1.0 min
+[149/150] elapsed 77.3 min, ETA 0.5 min
+[150/150] elapsed 77.6 min, ETA 0.0 min
+results written: summary.csv, pairwise_tests.csv, summary.md, boxplot.png, convergence.png
+## rq12_architecture
+
+Runs per variant: 30. Score = mean reward of the best-validated individual on 100 fresh terrains.
+
+| Variant | Runs | Mean ± std | Median | Min | Max | Success rate | Episodes to solve | Mean time | On pad |
+|---|---|---|---|---|---|---|---|---|---|
+| [8,8,4] 108 genes | 30 | 244.2 ± 35.8 | 254.5 | 94.1 | 273.1 | 23% | 10407 | 415 s | 81% |
+| [8,16,4] 212 genes | 30 | 246.9 ± 20.3 | 247.7 | 197.5 | 276.8 | 37% | 10075 | 448 s | 82% |
+| [8,32,4] 420 genes | 30 | 242.1 ± 18.6 | 245.1 | 176.7 | 270.5 | 23% | 12800 | 449 s | 79% |
+| [8,16,8,4] 316 genes | 30 | 217.6 ± 55.8 | 237.2 | 0.0 | 266.1 | 7% | 14050 | 377 s | 70% |
+| [8,16,16,4] 484 genes | 30 | 220.4 ± 37.6 | 219.6 | 127.7 | 274.3 | 17% | 16250 | 417 s | 71% |
+
+Kruskal–Wallis across variants: H = 20.26, p = 0.000443.
+
+Pairwise Mann–Whitney U (two-sided, Holm-corrected):
+
+| A | B | U | p (Holm) | Cliff's δ | Verdict |
+|---|---|---|---|---|---|
+| [8,8,4] 108 genes | [8,16,4] 212 genes | 490 | 1.0000 | +0.09 | no significant difference |
+| [8,8,4] 108 genes | [8,32,4] 420 genes | 575 | 0.2627 | +0.28 | no significant difference |
+| [8,8,4] 108 genes | [8,16,8,4] 316 genes | 669 | 0.0124 | +0.49 | [8,8,4] 108 genes better (large) |
+| [8,8,4] 108 genes | [8,16,16,4] 484 genes | 653 | 0.0248 | +0.45 | [8,8,4] 108 genes better (medium) |
+| [8,16,4] 212 genes | [8,32,4] 420 genes | 511 | 1.0000 | +0.14 | no significant difference |
+| [8,16,4] 212 genes | [8,16,8,4] 316 genes | 630 | 0.0557 | +0.40 | no significant difference |
+| [8,16,4] 212 genes | [8,16,16,4] 484 genes | 644 | 0.0338 | +0.43 | [8,16,4] 212 genes better (medium) |
+| [8,32,4] 420 genes | [8,16,8,4] 316 genes | 600 | 0.1354 | +0.33 | no significant difference |
+| [8,32,4] 420 genes | [8,16,16,4] 484 genes | 622 | 0.0674 | +0.38 | no significant difference |
+| [8,16,8,4] 316 genes | [8,16,16,4] 484 genes | 481 | 1.0000 | +0.07 | no significant difference |
+

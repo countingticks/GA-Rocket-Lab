@@ -1,0 +1,118 @@
+120 runs, 15 workers, output D:\Repos\University\An 1\Sem 1\ES\Proiect\GA-Rocket-Lab\experiments_out\20261109-113129_rq11_confirmation
+[1/120] elapsed 2.8 min, ETA 332.9 min
+[2/120] elapsed 3.4 min, ETA 202.5 min
+[3/120] elapsed 5.3 min, ETA 207.6 min
+[4/120] elapsed 5.7 min, ETA 166.1 min
+[5/120] elapsed 5.8 min, ETA 133.7 min
+[6/120] elapsed 6.0 min, ETA 114.5 min
+[8/120] elapsed 6.1 min, ETA 86.0 min
+[9/120] elapsed 6.3 min, ETA 77.3 min
+[13/120] elapsed 6.4 min, ETA 52.4 min
+[15/120] elapsed 6.8 min, ETA 47.4 min
+[16/120] elapsed 7.0 min, ETA 45.3 min
+[17/120] elapsed 9.5 min, ETA 57.7 min
+[18/120] elapsed 11.4 min, ETA 64.4 min
+[19/120] elapsed 11.6 min, ETA 61.5 min
+[20/120] elapsed 12.4 min, ETA 62.0 min
+[21/120] elapsed 12.5 min, ETA 59.0 min
+[23/120] elapsed 12.6 min, ETA 53.2 min
+[24/120] elapsed 12.9 min, ETA 51.5 min
+[25/120] elapsed 13.0 min, ETA 49.5 min
+[26/120] elapsed 13.2 min, ETA 47.8 min
+[29/120] elapsed 13.4 min, ETA 42.0 min
+[30/120] elapsed 13.5 min, ETA 40.4 min
+[31/120] elapsed 13.9 min, ETA 40.0 min
+[32/120] elapsed 15.7 min, ETA 43.1 min
+[33/120] elapsed 15.9 min, ETA 41.8 min
+[34/120] elapsed 16.7 min, ETA 42.3 min
+[35/120] elapsed 17.7 min, ETA 43.0 min
+[36/120] elapsed 17.8 min, ETA 41.6 min
+[37/120] elapsed 18.4 min, ETA 41.2 min
+[39/120] elapsed 19.0 min, ETA 39.5 min
+[40/120] elapsed 19.2 min, ETA 38.5 min
+[41/120] elapsed 19.6 min, ETA 37.8 min
+[43/120] elapsed 20.0 min, ETA 35.8 min
+[45/120] elapsed 20.4 min, ETA 34.1 min
+[46/120] elapsed 20.7 min, ETA 33.2 min
+[47/120] elapsed 23.1 min, ETA 35.9 min
+[49/120] elapsed 24.0 min, ETA 34.8 min
+[50/120] elapsed 24.3 min, ETA 34.0 min
+[51/120] elapsed 25.1 min, ETA 34.0 min
+[52/120] elapsed 25.3 min, ETA 33.0 min
+[54/120] elapsed 25.6 min, ETA 31.3 min
+[56/120] elapsed 25.7 min, ETA 29.4 min
+[57/120] elapsed 25.9 min, ETA 28.6 min
+[58/120] elapsed 26.3 min, ETA 28.1 min
+[59/120] elapsed 26.8 min, ETA 27.7 min
+[61/120] elapsed 27.0 min, ETA 26.1 min
+[62/120] elapsed 29.1 min, ETA 27.3 min
+[63/120] elapsed 29.7 min, ETA 26.9 min
+[64/120] elapsed 30.4 min, ETA 26.6 min
+[65/120] elapsed 31.0 min, ETA 26.2 min
+[66/120] elapsed 31.2 min, ETA 25.5 min
+[67/120] elapsed 31.4 min, ETA 24.8 min
+[68/120] elapsed 31.4 min, ETA 24.0 min
+[69/120] elapsed 32.4 min, ETA 23.9 min
+[72/120] elapsed 32.5 min, ETA 21.7 min
+[73/120] elapsed 32.7 min, ETA 21.0 min
+[74/120] elapsed 32.8 min, ETA 20.4 min
+[76/120] elapsed 33.4 min, ETA 19.3 min
+[77/120] elapsed 34.0 min, ETA 19.0 min
+[78/120] elapsed 34.9 min, ETA 18.8 min
+[80/120] elapsed 37.1 min, ETA 18.6 min
+[81/120] elapsed 37.3 min, ETA 18.0 min
+[82/120] elapsed 37.4 min, ETA 17.3 min
+[83/120] elapsed 37.7 min, ETA 16.8 min
+[84/120] elapsed 37.8 min, ETA 16.2 min
+[86/120] elapsed 38.2 min, ETA 15.1 min
+[87/120] elapsed 38.8 min, ETA 14.7 min
+[89/120] elapsed 39.3 min, ETA 13.7 min
+[90/120] elapsed 39.4 min, ETA 13.1 min
+[91/120] elapsed 39.7 min, ETA 12.7 min
+[93/120] elapsed 40.8 min, ETA 11.8 min
+[94/120] elapsed 41.0 min, ETA 11.3 min
+[95/120] elapsed 42.8 min, ETA 11.3 min
+[96/120] elapsed 43.2 min, ETA 10.8 min
+[97/120] elapsed 43.4 min, ETA 10.3 min
+[98/120] elapsed 43.5 min, ETA 9.8 min
+[99/120] elapsed 43.7 min, ETA 9.3 min
+[100/120] elapsed 43.8 min, ETA 8.8 min
+[101/120] elapsed 44.3 min, ETA 8.3 min
+[102/120] elapsed 44.7 min, ETA 7.9 min
+[103/120] elapsed 45.7 min, ETA 7.5 min
+[104/120] elapsed 46.0 min, ETA 7.1 min
+[107/120] elapsed 46.6 min, ETA 5.7 min
+[108/120] elapsed 47.0 min, ETA 5.2 min
+[109/120] elapsed 48.0 min, ETA 4.8 min
+[111/120] elapsed 48.3 min, ETA 3.9 min
+[113/120] elapsed 48.6 min, ETA 3.0 min
+[114/120] elapsed 49.3 min, ETA 2.6 min
+[115/120] elapsed 49.8 min, ETA 2.2 min
+[117/120] elapsed 50.1 min, ETA 1.3 min
+[119/120] elapsed 50.5 min, ETA 0.4 min
+[120/120] elapsed 50.6 min, ETA 0.0 min
+results written: summary.csv, pairwise_tests.csv, summary.md, boxplot.png, convergence.png
+## rq11_confirmation
+
+Runs per variant: 30. Score = mean reward of the best-validated individual on 100 fresh terrains.
+
+| Variant | Runs | Mean ± std | Median | Min | Max | Success rate | Episodes to solve | Mean time | On pad |
+|---|---|---|---|---|---|---|---|---|---|
+| Default | 30 | 155.6 ± 116.1 | 211.2 | -61.0 | 272.8 | 13% | 12050 | 323 s | 50% |
+| Recommended σ0.5 | 30 | 238.8 ± 40.7 | 248.8 | 49.0 | 281.1 | 20% | 11790 | 377 s | 77% |
+| Recommended σ0.8 | 30 | 242.2 ± 26.3 | 251.9 | 155.1 | 278.5 | 27% | 14157 | 375 s | 79% |
+| Recommended + self-adaptive (σ0=0.5) | 30 | 246.9 ± 20.3 | 247.7 | 197.5 | 276.8 | 37% | 10075 | 387 s | 82% |
+
+Kruskal–Wallis across variants: H = 15.48, p = 0.001449.
+
+Pairwise Mann–Whitney U (two-sided, Holm-corrected):
+
+| A | B | U | p (Holm) | Cliff's δ | Verdict |
+|---|---|---|---|---|---|
+| Default | Recommended σ0.5 | 239 | 0.0093 | -0.47 | Recommended σ0.5 better (medium) |
+| Default | Recommended σ0.8 | 244 | 0.0095 | -0.46 | Recommended σ0.8 better (medium) |
+| Default | Recommended + self-adaptive (σ0=0.5) | 221 | 0.0044 | -0.51 | Recommended + self-adaptive (σ0=0.5) better (large) |
+| Recommended σ0.5 | Recommended σ0.8 | 451 | 1.0000 | +0.00 | no significant difference |
+| Recommended σ0.5 | Recommended + self-adaptive (σ0=0.5) | 423 | 1.0000 | -0.06 | no significant difference |
+| Recommended σ0.8 | Recommended + self-adaptive (σ0=0.5) | 430 | 1.0000 | -0.04 | no significant difference |
+

@@ -1,0 +1,58 @@
+{
+  "name": "race_wind",
+  "question": "With wind and turbulence: which search method trains the best [8,8,4] lander with the same 20k-episode budget?",
+  "base_config": "presets/legacy_default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "Random Search",
+      "overrides": {
+        "network.hidden": [
+          8
+        ],
+        "problem.enable_wind": true,
+        "algorithm": "random_search"
+      }
+    },
+    {
+      "name": "Hill Climbing",
+      "overrides": {
+        "network.hidden": [
+          8
+        ],
+        "problem.enable_wind": true,
+        "algorithm": "hill_climbing"
+      }
+    },
+    {
+      "name": "Standard GA",
+      "overrides": {
+        "network.hidden": [
+          8
+        ],
+        "problem.enable_wind": true
+      }
+    },
+    {
+      "name": "Our GA",
+      "overrides": {
+        "network.hidden": [
+          8
+        ],
+        "problem.enable_wind": true,
+        "selection.method": "tournament",
+        "selection.k": 5,
+        "crossover.method": "blx",
+        "crossover.alpha": 0.5,
+        "crossover.rate": 0.8,
+        "mutation.method": "gaussian",
+        "mutation.sigma": 0.5,
+        "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02,
+        "mutation.sigma_max": 1.0
+      }
+    }
+  ]
+}

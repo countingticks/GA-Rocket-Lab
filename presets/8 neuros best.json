@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "name": "",
+  "problem": {
+    "name": "lunar_lander",
+    "gravity": -10.0,
+    "enable_wind": true,
+    "wind_power": 15.0,
+    "turbulence_power": 0.5,
+    "dim": 10
+  },
+  "algorithm": "ga",
+  "seed": 351531531,
+  "population_size": 100,
+  "max_generations": 2500,
+  "target_fitness": null,
+  "stagnation_generations": null,
+  "selection": {
+    "method": "tournament",
+    "k": 5,
+    "s": 1.7,
+    "tau": 0.3
+  },
+  "crossover": {
+    "method": "blx",
+    "rate": 0.8,
+    "p_swap": 0.5,
+    "alpha": 0.5,
+    "eta": 15.0
+  },
+  "mutation": {
+    "method": "gaussian",
+    "rate": 0.05,
+    "sigma": 0.8,
+    "schedule": "self_adaptive",
+    "sigma_min": 0.01,
+    "gamma": 0.99,
+    "clip": null,
+    "sigma_max": 1.0,
+    "tau": 0.0,
+    "adapt_every": 5,
+    "c": 0.85
+  },
+  "elitism": 2,
+  "evaluation": {
+    "episodes_per_eval": 3,
+    "seed_policy": "per_generation",
+    "reevaluate_elites": true,
+    "val_every": 5,
+    "val_episodes": 20,
+    "final_episodes": 100,
+    "require_on_pad": true,
+    "min_on_pad_rate": 0.75,
+    "max_steps": 600,
+    "workers": 0
+  },
+  "network": {
+    "hidden": [
+      8
+    ],
+    "activation": "tanh",
+    "init_scale": 0.5
+  },
+  "restart": {
+    "enabled": true,
+    "patience": 40,
+    "keep": 2,
+    "min_gap": null
+  },
+  "islands": {
+    "count": 4,
+    "migration_interval": 20,
+    "migrants": 2,
+    "topology": "ring",
+    "migrant_policy": "best_replace_worst"
+  }
+}

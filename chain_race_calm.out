@@ -1,0 +1,127 @@
+120 runs, 14 workers, output D:\Repos\University\An 1\Sem 1\ES\Proiect\GA-Rocket-Lab\experiments_out\20261109-195457_race_calm
+[1/120] elapsed 1.7 min, ETA 207.1 min
+[2/120] elapsed 2.2 min, ETA 128.5 min
+[6/120] elapsed 2.3 min, ETA 43.4 min
+[8/120] elapsed 2.7 min, ETA 37.2 min
+[9/120] elapsed 3.2 min, ETA 39.4 min
+[10/120] elapsed 3.9 min, ETA 43.3 min
+[11/120] elapsed 4.3 min, ETA 43.0 min
+[12/120] elapsed 4.4 min, ETA 40.0 min
+[13/120] elapsed 4.7 min, ETA 38.4 min
+[14/120] elapsed 5.0 min, ETA 38.0 min
+[15/120] elapsed 5.2 min, ETA 36.4 min
+[16/120] elapsed 6.3 min, ETA 40.6 min
+[17/120] elapsed 6.6 min, ETA 39.7 min
+[18/120] elapsed 6.7 min, ETA 37.8 min
+[19/120] elapsed 7.0 min, ETA 37.1 min
+[21/120] elapsed 7.3 min, ETA 34.4 min
+[22/120] elapsed 7.4 min, ETA 33.1 min
+[23/120] elapsed 7.5 min, ETA 31.8 min
+[24/120] elapsed 7.9 min, ETA 31.6 min
+[26/120] elapsed 8.4 min, ETA 30.4 min
+[27/120] elapsed 9.1 min, ETA 31.3 min
+[28/120] elapsed 9.3 min, ETA 30.6 min
+[29/120] elapsed 9.7 min, ETA 30.3 min
+[30/120] elapsed 10.0 min, ETA 29.9 min
+[31/120] elapsed 10.1 min, ETA 28.9 min
+[32/120] elapsed 10.4 min, ETA 28.7 min
+[33/120] elapsed 10.8 min, ETA 28.3 min
+[34/120] elapsed 11.2 min, ETA 28.4 min
+[36/120] elapsed 11.4 min, ETA 26.6 min
+[37/120] elapsed 11.6 min, ETA 26.0 min
+[38/120] elapsed 11.8 min, ETA 25.5 min
+[39/120] elapsed 11.9 min, ETA 24.8 min
+[40/120] elapsed 12.2 min, ETA 24.5 min
+[42/120] elapsed 13.4 min, ETA 24.9 min
+[43/120] elapsed 13.5 min, ETA 24.2 min
+[44/120] elapsed 13.7 min, ETA 23.7 min
+[45/120] elapsed 14.1 min, ETA 23.5 min
+[46/120] elapsed 14.3 min, ETA 22.9 min
+[47/120] elapsed 14.3 min, ETA 22.3 min
+[48/120] elapsed 14.5 min, ETA 21.7 min
+[49/120] elapsed 15.4 min, ETA 22.4 min
+[52/120] elapsed 15.6 min, ETA 20.4 min
+[53/120] elapsed 16.5 min, ETA 20.9 min
+[54/120] elapsed 16.8 min, ETA 20.5 min
+[55/120] elapsed 16.9 min, ETA 20.0 min
+[56/120] elapsed 17.0 min, ETA 19.5 min
+[57/120] elapsed 17.3 min, ETA 19.2 min
+[59/120] elapsed 17.7 min, ETA 18.3 min
+[60/120] elapsed 17.8 min, ETA 17.8 min
+[61/120] elapsed 18.3 min, ETA 17.7 min
+[62/120] elapsed 18.4 min, ETA 17.2 min
+[63/120] elapsed 19.1 min, ETA 17.3 min
+[65/120] elapsed 19.6 min, ETA 16.6 min
+[66/120] elapsed 19.8 min, ETA 16.2 min
+[68/120] elapsed 20.7 min, ETA 15.8 min
+[69/120] elapsed 20.8 min, ETA 15.4 min
+[70/120] elapsed 21.1 min, ETA 15.0 min
+[71/120] elapsed 21.3 min, ETA 14.7 min
+[72/120] elapsed 21.7 min, ETA 14.4 min
+[73/120] elapsed 22.1 min, ETA 14.2 min
+[75/120] elapsed 22.5 min, ETA 13.5 min
+[76/120] elapsed 23.2 min, ETA 13.4 min
+[77/120] elapsed 23.6 min, ETA 13.2 min
+[78/120] elapsed 23.8 min, ETA 12.8 min
+[79/120] elapsed 24.0 min, ETA 12.5 min
+[80/120] elapsed 24.9 min, ETA 12.5 min
+[83/120] elapsed 25.1 min, ETA 11.2 min
+[85/120] elapsed 26.2 min, ETA 10.8 min
+[86/120] elapsed 26.3 min, ETA 10.4 min
+[88/120] elapsed 26.8 min, ETA 9.8 min
+[89/120] elapsed 27.0 min, ETA 9.4 min
+[90/120] elapsed 27.3 min, ETA 9.1 min
+[91/120] elapsed 27.5 min, ETA 8.8 min
+[92/120] elapsed 28.0 min, ETA 8.5 min
+[93/120] elapsed 28.6 min, ETA 8.3 min
+[94/120] elapsed 28.8 min, ETA 8.0 min
+[95/120] elapsed 29.1 min, ETA 7.7 min
+[96/120] elapsed 29.4 min, ETA 7.3 min
+[97/120] elapsed 29.6 min, ETA 7.0 min
+[98/120] elapsed 29.8 min, ETA 6.7 min
+[99/120] elapsed 30.2 min, ETA 6.4 min
+[100/120] elapsed 30.3 min, ETA 6.1 min
+[102/120] elapsed 30.4 min, ETA 5.4 min
+[103/120] elapsed 30.6 min, ETA 5.1 min
+[104/120] elapsed 31.3 min, ETA 4.8 min
+[105/120] elapsed 31.6 min, ETA 4.5 min
+[106/120] elapsed 32.0 min, ETA 4.2 min
+[107/120] elapsed 32.4 min, ETA 3.9 min
+[108/120] elapsed 32.5 min, ETA 3.6 min
+[109/120] elapsed 32.6 min, ETA 3.3 min
+[110/120] elapsed 32.8 min, ETA 3.0 min
+[111/120] elapsed 33.2 min, ETA 2.7 min
+[112/120] elapsed 33.4 min, ETA 2.4 min
+[113/120] elapsed 34.1 min, ETA 2.1 min
+[114/120] elapsed 34.4 min, ETA 1.8 min
+[115/120] elapsed 34.6 min, ETA 1.5 min
+[116/120] elapsed 34.8 min, ETA 1.2 min
+[117/120] elapsed 35.0 min, ETA 0.9 min
+[118/120] elapsed 35.5 min, ETA 0.6 min
+[119/120] elapsed 36.9 min, ETA 0.3 min
+[120/120] elapsed 37.1 min, ETA 0.0 min
+results written: summary.csv, pairwise_tests.csv, summary.md, boxplot.png, convergence.png
+## race_calm
+
+Runs per variant: 30. Score = mean reward of the best-validated individual on 100 fresh terrains.
+
+| Variant | Runs | Mean ± std | Median | Min | Max | Success rate | Episodes to solve | Mean time | On pad |
+|---|---|---|---|---|---|---|---|---|---|
+| Random Search | 30 | -67.3 ± 32.1 | -76.1 | -111.6 | 29.8 | 0% | – | 132 s | 0% |
+| Hill Climbing | 30 | -25.9 ± 86.2 | -54.1 | -124.4 | 226.5 | 0% | – | 172 s | 6% |
+| Standard GA | 30 | 193.4 ± 109.8 | 245.0 | -45.7 | 271.9 | 23% | 15700 | 323 s | 64% |
+| Our GA | 30 | 244.2 ± 35.8 | 254.5 | 94.1 | 273.1 | 23% | 10407 | 331 s | 81% |
+
+Kruskal–Wallis across variants: H = 83.25, p = 6.148e-18.
+
+Pairwise Mann–Whitney U (two-sided, Holm-corrected):
+
+| A | B | U | p (Holm) | Cliff's δ | Verdict |
+|---|---|---|---|---|---|
+| Random Search | Hill Climbing | 346 | 0.1260 | -0.23 | no significant difference |
+| Random Search | Standard GA | 20 | 0.0000 | -0.96 | Standard GA better (large) |
+| Random Search | Our GA | 0 | 0.0000 | -1.00 | Our GA better (large) |
+| Hill Climbing | Standard GA | 63 | 0.0000 | -0.86 | Standard GA better (large) |
+| Hill Climbing | Our GA | 6 | 0.0000 | -0.99 | Our GA better (large) |
+| Standard GA | Our GA | 313 | 0.0872 | -0.30 | no significant difference |
+
