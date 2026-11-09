@@ -236,7 +236,7 @@ Grup restrâns implicit. **Blocat după Start** (schimbă dimensiunea genomului)
 | **Init scale** *(Adv.)* | `network.init_scale` | 0.01 – 3.0 | 0.5 |
 | **Genes** (doar afișare) | — | — | 212 |
 
-- **Hidden layers** — numărul de gene = `Σ (n_in·n_out + n_out)` pentru fiecare strat, deci `[8,16,4]` = `8·16+16 + 16·4+4 = 212`; `[8,16,8,4]` = 128+16 + 128+8 + 32+4 = 316. Rețea mai mare = comportamente mai expresive, dar spațiu de căutare mai mare și evaluare mai lentă. Stratul de ieșire e liniar (`argmax`).
+- **Hidden layers** — numărul de gene = `Σ (n_in·n_out + n_out)` pentru fiecare strat, deci `[8,16,4]` = `8·16+16 + 16·4+4 = 212`; `[8,16,8,4]` = 128+16 + 128+8 + 32+4 = 316. Rețea mai mare = comportamente mai expresive, dar spațiu de căutare mai mare și evaluare mai lentă. Stratul de ieșire e liniar (`argmax`). În RQ12 (secțiunea 13), 8–32 de neuroni într-un singur strat sunt echivalenți, iar 2 straturi ascunse sunt mai slabe la același buget; recomandat `16`.
 - **Activation** — funcția aplicată doar straturilor ascunse. `tanh` (netedă, în [−1, 1]) merge bine cu greutăți mici; `relu` (`max(0, z)`) poate avea neuroni „morți" (mereu 0) și e mai sensibilă la scară.
 - **Init scale** — greutățile și bias-urile inițiale (și ale rulărilor Random Search) se trag din `N(0, init_scale²)`. Prea mic → toți indivizii arată la fel (diversitate mică); prea mare → `tanh` saturat. Același număr stabilește și intervalul lui *Uniform reset* (±3·init_scale).
 
@@ -428,6 +428,22 @@ Kruskal–Wallis p = 0.063; nicio pereche semnificativă (cel mai bun: răbdare 
 | 4 insule fără migrare | 179.5 ± 51.0 | 182.2 | 10 % | 38 % |
 
 4 insule cu migrare la 5 generații bat o singură populație (p = 0.003, δ = −0.51) și bat clar varianta fără migrare (δ = +0.81); migrarea la 20 e între ele. **Concluzie:** insulele cu migrare frecventă ajută și reduc mult varianța (sd 18 vs 116), dar **nu au fost testate împreună cu noul default** — recomandat ca opțiune (`islands.count = 4`, `ring`, `migration_interval = 5`), neactivat implicit.
+
+### RQ12 — arhitectura rețelei (pe noul default)
+
+Toate variantele folosesc noul default (turneu k = 5, BLX-0.5, σ auto-adaptiv pornind de la 0.5), cu același buget și aceleași seed-uri; se schimbă doar `network.hidden`.
+
+| Rețea | Gene | Medie ± sd | Mediană | Min | Succes | Episoade până la rezolvare | Pe platformă |
+|---|---|---|---|---|---|---|---|
+| [8, 8, 4] | 108 | 244.2 ± 35.8 | 254.5 | 94.1 | 23 % | 10 407 | 81 % |
+| **[8, 16, 4]** (default) | **212** | **246.9 ± 20.3** | 247.7 | **197.5** | **37 %** | **10 075** | **82 %** |
+| [8, 32, 4] | 420 | 242.1 ± 18.6 | 245.1 | 176.7 | 23 % | 12 800 | 79 % |
+| [8, 16, 8, 4] | 316 | 217.6 ± 55.8 | 237.2 | 0.0 | 7 % | 14 050 | 70 % |
+| [8, 16, 16, 4] | 484 | 220.4 ± 37.6 | 219.6 | 127.7 | 17 % | 16 250 | 71 % |
+
+Kruskal–Wallis p = 0.0004. Un singur strat ascuns (8, 16 sau 32 de neuroni) dă rezultate statistic echivalente (p ≥ 0.26). Două straturi ascunse sunt mai slabe: [8,16,16,4] pierde la [8,16,4] (p = 0.034, δ = +0.43), iar ambele variante cu 2 straturi pierd la [8,8,4] (p ≤ 0.025, δ ≈ +0.45…+0.49); [8,16,8,4] vs [8,16,4] e la limită (p = 0.056). Rulările cu 2 straturi au nevoie și de mai multe episoade până la rezolvare (14–16 k vs 10 k).
+
+**Concluzie:** păstrăm `[8,16,4]`. LunarLander are doar 8 intrări, deci un strat ascuns ajunge; la neuroevoluție fiecare pondere e o genă, iar straturile în plus măresc spațiul de căutare mai repede decât îmbunătățesc politica. Regula practică: pornește cu un strat, crește numărul de neuroni doar dacă rezultatele sunt slabe peste tot (underfitting) și alege cea mai mică rețea care atinge performanța maximă. Rezultatele sunt pentru bugetul de 20 000 de episoade; cu buget mult mai mare, rețelele mari ar putea recupera diferența (netestat).
 
 ### Ce rămâne de făcut / interpretare
 

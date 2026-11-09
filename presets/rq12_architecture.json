@@ -1,0 +1,60 @@
+{
+  "name": "rq12_architecture",
+  "question": "How many hidden layers and neurons should the evolved MLP have? Smaller nets give the GA fewer genes to search; larger ones can express richer policies.",
+  "base_config": "presets/default.json",
+  "runs": 30,
+  "budget_mode": "episodes",
+  "budget": 20000,
+  "variants": [
+    {
+      "name": "[8,8,4] 108 genes",
+      "overrides": {
+        "network.hidden": [8],
+        "selection.method": "tournament", "selection.k": 5,
+        "crossover.method": "blx", "crossover.alpha": 0.5, "crossover.rate": 0.8,
+        "mutation.method": "gaussian", "mutation.sigma": 0.5, "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02, "mutation.sigma_max": 1.0
+      }
+    },
+    {
+      "name": "[8,16,4] 212 genes",
+      "overrides": {
+        "network.hidden": [16],
+        "selection.method": "tournament", "selection.k": 5,
+        "crossover.method": "blx", "crossover.alpha": 0.5, "crossover.rate": 0.8,
+        "mutation.method": "gaussian", "mutation.sigma": 0.5, "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02, "mutation.sigma_max": 1.0
+      }
+    },
+    {
+      "name": "[8,32,4] 420 genes",
+      "overrides": {
+        "network.hidden": [32],
+        "selection.method": "tournament", "selection.k": 5,
+        "crossover.method": "blx", "crossover.alpha": 0.5, "crossover.rate": 0.8,
+        "mutation.method": "gaussian", "mutation.sigma": 0.5, "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02, "mutation.sigma_max": 1.0
+      }
+    },
+    {
+      "name": "[8,16,8,4] 316 genes",
+      "overrides": {
+        "network.hidden": [16, 8],
+        "selection.method": "tournament", "selection.k": 5,
+        "crossover.method": "blx", "crossover.alpha": 0.5, "crossover.rate": 0.8,
+        "mutation.method": "gaussian", "mutation.sigma": 0.5, "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02, "mutation.sigma_max": 1.0
+      }
+    },
+    {
+      "name": "[8,16,16,4] 484 genes",
+      "overrides": {
+        "network.hidden": [16, 16],
+        "selection.method": "tournament", "selection.k": 5,
+        "crossover.method": "blx", "crossover.alpha": 0.5, "crossover.rate": 0.8,
+        "mutation.method": "gaussian", "mutation.sigma": 0.5, "mutation.schedule": "self_adaptive",
+        "mutation.sigma_min": 0.02, "mutation.sigma_max": 1.0
+      }
+    }
+  ]
+}
