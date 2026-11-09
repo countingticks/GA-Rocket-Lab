@@ -501,6 +501,13 @@ class ControlPanel(QWidget):
         self._spin(g, "evaluation.val_every", "Validate every", 1, 100, "Validate the best individual every N generations.", adv=True)
         self._spin(g, "evaluation.val_episodes", "Validation terrains", 1, 100, "Fresh terrains used by each validation.", adv=True)
         self._spin(g, "evaluation.final_episodes", "Final terrains", 10, 500, "Terrains used for the final score.", adv=True)
+        import os
+
+        self._combo(g, "evaluation.workers", "CPU workers",
+                    [(0, "Auto")] + [(n, str(n)) for n in range(1, (os.cpu_count() or 2) + 1)],
+                    "CPU cores used to simulate the rockets in Turbo mode and in headless training. Auto = all cores but one; "
+                    "1 = a single core. The drawn speeds (1×, 4×, 16×) always use one core. The results are identical for "
+                    "every choice; only the speed changes. Fixed after Start.", adv=True)
         sl = StepSlider()
         self._add(g, "evaluation.max_steps", "Max episode time", sl, sl.value, sl.set_value, sl.changed,
                   "Longest an episode may last (50 steps = 1 s). Shorter = faster generations, because hovering rockets "

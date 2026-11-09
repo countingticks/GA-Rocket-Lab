@@ -62,6 +62,12 @@ class RunSession:
             self.recorder = RunRecorder(self.folder, self.history)
         self._n_changes = 0
 
+    def close(self) -> None:
+        """Release the problem's resources (environments, worker processes)."""
+        close = getattr(self.problem, "close", None)
+        if close is not None:
+            close()
+
     @property
     def done(self) -> bool:
         return self.engine.done

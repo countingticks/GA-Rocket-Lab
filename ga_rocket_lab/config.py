@@ -90,6 +90,9 @@ class EvaluationCfg:
     # Episode length limit (LunarLander): 1000 = the Gymnasium default. Shorter episodes end hovering rockets sooner
     # (outcome TIMEOUT, the reward collected so far is kept), so each generation finishes faster.
     max_steps: int = 1000
+    # CPU processes used to simulate the population when nothing is drawn (Turbo, headless CLI). 0 = auto
+    # (cores - 1), 1 = serial. Results are bit-identical for every value; only the speed changes.
+    workers: int = 0
 
 
 @dataclass(frozen=True)
@@ -286,6 +289,8 @@ class Config:
         if self.stagnation_generations is not None and not 5 <= self.stagnation_generations <= 1000:
             e.append("Stagnation generations must be between 5 and 1000.")
         ev = self.evaluation
+        if ev.workers < 0:
+            e.append("CPU workers must be 0 (auto) or more.")
         if not 1 <= ev.episodes_per_eval <= 10:
             e.append("Episodes per eval must be between 1 and 10.")
         if ev.seed_policy not in SEED_POLICIES:

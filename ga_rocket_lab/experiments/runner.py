@@ -67,6 +67,7 @@ class Experiment:
 
     def variant_config(self, variant: Variant, run_index: int) -> Config:
         cfg = self.base().with_overrides(variant.overrides)
+        cfg = cfg.with_overrides({"evaluation.workers": 1})  # runs are already spread over the cores
         cfg = cfg.with_overrides({"seed": RUN_SEED_BASE + run_index, "target_fitness": None,
                                   "stagnation_generations": None, "name": ""})
         gens = self.budget if self.budget_mode == "generations" else cfg.generations_for_budget(self.budget)
@@ -113,7 +114,7 @@ def execute_run(task: tuple[dict, str, str]) -> dict:
     from ..session import RunSession
 
     cfg_dict, folder, variant = task
-    cfg = Config.from_dict(cfg_dict)
+    cfg = Config.from_dict(cfg_dict).with_overrides({"evaluation.workers": 1})  # one run per core already
     out = Path(folder)
     done = out / "result.json"
     if done.exists():

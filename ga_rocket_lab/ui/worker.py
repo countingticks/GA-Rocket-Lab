@@ -30,6 +30,10 @@ class _Sink:
         w = self.worker
         return w.speed != TURBO and (time.perf_counter() - w._last_emit) >= FRAME_INTERVAL
 
+    def parallel_ok(self) -> bool:
+        """Turbo draws nothing, so the generation may be simulated on several processes."""
+        return self.worker.speed == TURBO
+
     def __call__(self, snap: Snapshot) -> None:
         w = self.worker
         w._last_emit = time.perf_counter()
@@ -209,6 +213,12 @@ class TrainWorker(SimWorker):
                 except Exception:
                     log.error("could not save failed run: %s", traceback.format_exc())
             self.run_finished.emit(hist, str(session.folder) if session is not None and session.folder else None)
+        finally:
+            if session is not None:
+                try:
+                    session.close()
+                except Exception:
+                    log.error("could not close the session: %s", traceback.format_exc())
 
 
 class ReplayWorker(SimWorker):

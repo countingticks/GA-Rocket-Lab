@@ -52,6 +52,8 @@ def cmd_train(args: argparse.Namespace) -> int:
     except Exception:
         sess.finish(error=True)
         raise
+    finally:
+        sess.close()
     if h.final_on_pad_rate is not None:
         print(f"final on-pad rate {h.final_on_pad_rate:.0%} (landed {h.final_landed_rate:.0%})")
     print(f"{status}: status={h.status} final_score={h.final_score} solved={h.solved} "
