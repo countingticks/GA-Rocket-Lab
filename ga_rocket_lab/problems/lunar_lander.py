@@ -21,7 +21,18 @@ LEG_DOWN, LEG_AWAY = ll.LEG_DOWN / SCALE, ll.LEG_AWAY / SCALE
 OBS_LABELS = ["x", "y", "vx", "vy", "angle", "ang. vel", "leg L", "leg R"]
 ACTION_LABELS = ["noop", "left", "main", "right"]
 
-WEATHER_KEYS = ("gravity", "enable_wind", "wind_power", "turbulence_power")
+WEATHER_KEYS = ("gravity", "enable_wind", "wind_power", "turbulence_power", "max_steps")
+ENV_KEYS = ("gravity", "enable_wind", "wind_power", "turbulence_power")  # the keys that are attributes of the Box2D env
+
+
+def set_time_limit(env, max_steps: int) -> None:
+    """Change the episode length of a gym.make() environment (its TimeLimit wrapper), effective from the next step."""
+    e = env
+    while e is not None:
+        if hasattr(e, "_max_episode_steps"):
+            e._max_episode_steps = int(max_steps)
+            return
+        e = getattr(e, "env", None)
 
 
 def classify_lander(env, obs: np.ndarray, term: bool, trunc: bool) -> int:
@@ -60,7 +71,7 @@ class LunarLander(GymControlProblem):
         super().__init__(cfg)
         p = cfg.problem
         self.weather = {"gravity": p.gravity, "enable_wind": p.enable_wind, "wind_power": p.wind_power,
-                        "turbulence_power": p.turbulence_power}
+                        "turbulence_power": p.turbulence_power, "max_steps": cfg.evaluation.max_steps}
 
     def pad_fn(self, env) -> bool:  # type: ignore[override]
         return on_pad(env)
@@ -72,15 +83,17 @@ class LunarLander(GymControlProblem):
     def make_env(self):
         w = self.weather
         return gym.make(self.env_id, continuous=False, gravity=w["gravity"], enable_wind=w["enable_wind"],
-                        wind_power=w["wind_power"], turbulence_power=w["turbulence_power"])
+                        wind_power=w["wind_power"], turbulence_power=w["turbulence_power"],
+                        max_episode_steps=int(w["max_steps"]))
 
     def classify(self, env, obs, term, trunc) -> int:
         return classify_lander(env, obs, term, trunc)
 
     def prepare_env(self, env) -> None:
         u = env.unwrapped
-        for k, v in self.weather.items():
-            setattr(u, k, v)
+        for k in ENV_KEYS:
+            setattr(u, k, self.weather[k])
+        set_time_limit(env, self.weather["max_steps"])  # also applies to environments built before a change
 
     def make_snapshot(self, run: Lockstep, first: bool, episode: int) -> Snapshot:
         return lander_snapshot(run, first, episode)

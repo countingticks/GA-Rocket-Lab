@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QInputDialog, Q
 from ..champion import Champion, load_champion
 from ..paths import champions_dir
 from . import theme
-from .widgets import Card, CheckBox, DSpin, ElideLabel, Slider, button, label, make_menu
+from .widgets import Card, CheckBox, DSpin, ElideLabel, Slider, StepSlider, button, label, make_menu
 
 MAX_CHAMPIONS = 6
 
@@ -163,6 +163,9 @@ class ChampionPanel(QWidget):
         grow.addWidget(self.grav_slider, 1)
         grow.addWidget(self.grav_spin)
         wl.addLayout(self._row("Gravity", grow))
+        self.steps = StepSlider(readout_width=104)
+        self.steps.setToolTip("Longest a landing may last (50 steps = 1 s); takes effect on the next landing.")
+        wl.addLayout(self._row("Max time", self._fill(self.steps)))
         self.wind_check = CheckBox("switch")
         self.wind_power = DSpin()
         self.wind_power.setRange(0, 20)
@@ -203,6 +206,7 @@ class ChampionPanel(QWidget):
         for w in (self.grav_spin, self.wind_power, self.turb):
             w.valueChanged.connect(lambda *_: self._weather_edited())
         self.wind_check.toggled.connect(lambda *_: self._weather_edited())
+        self.steps.changed.connect(self._weather_edited)
         self._refresh_empty()
         self._weather_edited(silent=True)
 
@@ -390,7 +394,7 @@ class ChampionPanel(QWidget):
     # ---- weather -------------------------------------------------------------------------------------
     def weather(self) -> dict:
         return {"gravity": float(self.grav_spin.value()), "enable_wind": self.wind_check.isChecked(),
-                "wind_power": float(self.wind_power.value()), "turbulence_power": float(self.turb.value())}
+                "wind_power": float(self.wind_power.value()), "turbulence_power": float(self.turb.value()), "max_steps": self.steps.value()}
 
     def set_weather(self, w: dict) -> None:
         self._loading = True
@@ -398,6 +402,7 @@ class ChampionPanel(QWidget):
         self.wind_check.setChecked(bool(w.get("enable_wind", False)))
         self.wind_power.setValue(w.get("wind_power", 15.0))
         self.turb.setValue(w.get("turbulence_power", 1.5))
+        self.steps.set_value(w.get("max_steps", 1000))
         self._loading = False
         self._weather_edited(silent=True)
 
@@ -410,8 +415,9 @@ class ChampionPanel(QWidget):
         w = self.weather()
         a = self._applied_weather
         self.pending_label.setVisible(a is not None and w != a)
-        for key, spin in (("gravity", self.grav_spin), ("wind_power", self.wind_power), ("turbulence_power", self.turb)):
-            theme.set_variant(spin, "changed", "true" if a is not None and w[key] != a[key] else "false")
+        for key, spin in (("gravity", self.grav_spin), ("wind_power", self.wind_power), ("turbulence_power", self.turb),
+                          ("max_steps", self.steps.readout)):
+            theme.set_variant(spin, "changed", "true" if a is not None and w[key] != a.get(key, 1000) else "false")
         if not silent:
             self.weather_changed.emit(w)
 

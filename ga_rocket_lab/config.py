@@ -75,6 +75,9 @@ class EvaluationCfg:
     # Off = the standard Gymnasium definition (score only). A success criterion, not a training fitness.
     require_on_pad: bool = True
     min_on_pad_rate: float = 0.9
+    # Episode length limit (LunarLander): 1000 = the Gymnasium default. Shorter episodes end hovering rockets sooner
+    # (outcome TIMEOUT, the reward collected so far is kept), so each generation finishes faster.
+    max_steps: int = 1000
 
 
 @dataclass(frozen=True)
@@ -210,6 +213,8 @@ class Config:
             e.append("Validation episodes must be between 1 and 100.")
         if not 10 <= ev.final_episodes <= 500:
             e.append("Final episodes must be between 10 and 500.")
+        if not 200 <= ev.max_steps <= 1000:
+            e.append("Max episode steps must be between 200 and 1000.")
         if not 0.0 <= ev.min_on_pad_rate <= 1.0:
             e.append("Minimum on-pad rate must be between 0 and 1.")
         net = self.network

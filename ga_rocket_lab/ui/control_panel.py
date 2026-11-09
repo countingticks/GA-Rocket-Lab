@@ -22,7 +22,7 @@ from ..ga.selection import SELECTION
 from ..nn.mlp import MLP
 from ..paths import presets_dir
 from . import theme
-from .widgets import CheckBox, Combo, DSpin, Spin, button, divider, label, make_menu
+from .widgets import CheckBox, Combo, DSpin, Spin, StepSlider, button, steps_text, divider, label, make_menu
 
 MODE_EDIT, MODE_LOCKED, MODE_TWEAK = "edit", "locked", "tweak"
 
@@ -160,6 +160,8 @@ def _fmt_for(f: Field, v: Any) -> str:
     w = f.widget
     if isinstance(w, OptionalSpin):
         return "Off" if v is None else w.spin.textFromValue(v) if w.is_int else w.spin.textFromValue(v)
+    if isinstance(w, StepSlider):
+        return steps_text(int(v))
     if isinstance(w, (Spin, DSpin)):
         return w.textFromValue(v)
     if isinstance(w, Combo):
@@ -452,6 +454,11 @@ class ControlPanel(QWidget):
         self._spin(g, "evaluation.val_every", "Validate every", 1, 100, "Validate the best individual every N generations.", adv=True)
         self._spin(g, "evaluation.val_episodes", "Validation terrains", 1, 100, "Fresh terrains used by each validation.", adv=True)
         self._spin(g, "evaluation.final_episodes", "Final terrains", 10, 500, "Terrains used for the final score.", adv=True)
+        sl = StepSlider()
+        self._add(g, "evaluation.max_steps", "Max episode time", sl, sl.value, sl.set_value, sl.changed,
+                  "Longest an episode may last (50 steps = 1 s). Shorter = faster generations, because hovering rockets "
+                  "are cut off sooner (they end as time-out); too short stops slow, careful landings. Fixed after Start.",
+                  adv=True, target=sl)
         self._check(g, "evaluation.require_on_pad", "Solved needs pad",
                     "A run counts as solved only if the rockets land on the pad, not just beside it (stricter than the "
                     "standard Gymnasium definition). Fixed after Start.", adv=True)
@@ -568,6 +575,8 @@ class ControlPanel(QWidget):
             w.check.set_locked(locked)
             w.spin.setReadOnly(locked)
             w.spin.setAlignment((Qt.AlignmentFlag.AlignLeft if locked else Qt.AlignmentFlag.AlignRight) | Qt.AlignmentFlag.AlignVCenter)
+        elif isinstance(w, StepSlider):
+            w.set_locked(locked)
         elif isinstance(t, CheckBox):
             t.set_locked(locked)
         elif isinstance(t, Combo):

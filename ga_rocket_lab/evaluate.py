@@ -14,6 +14,7 @@ def champion_config(champ: Champion) -> Config:
     t = champ.trained_on or {}
     return Config.from_dict({
         "problem": {"name": "lunar_lander", **{k: t[k] for k in ("gravity", "enable_wind", "wind_power", "turbulence_power") if k in t}},
+        "evaluation": {"max_steps": int(t.get("max_steps", 1000))},
         "network": {"hidden": list(champ.hidden), "activation": champ.activation},
     })
 

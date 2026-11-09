@@ -336,6 +336,53 @@ class Slider(QSlider):
         p.end()
 
 
+FPS = 50  # LunarLander runs at 50 steps per second
+
+
+def steps_text(steps: int) -> str:
+    return f"{steps} steps · {steps / FPS:g} s"
+
+
+class StepSlider(QWidget):
+    """Max episode steps: a slider in steps of 50 (200-1000) with a mono readout `600 steps · 12 s`."""
+
+    changed = Signal()
+    LO, HI, STEP = 200, 1000, 50
+
+    def __init__(self, readout_width: int = 112) -> None:
+        super().__init__()
+        self.locked = False
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.slider = Slider()
+        self.slider.setRange(self.LO // self.STEP, self.HI // self.STEP)
+        self.slider.setValue(self.HI // self.STEP)
+        self.readout = label(steps_text(self.HI), "mono")
+        self.readout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.readout.setMinimumWidth(readout_width)
+        lay.addWidget(self.slider, 1)
+        lay.addWidget(self.readout)
+        self.slider.valueChanged.connect(self._moved)
+
+    def _moved(self, _v: int) -> None:
+        self.readout.setText(steps_text(self.value()))
+        self.changed.emit()
+
+    def value(self) -> int:
+        return int(self.slider.value()) * self.STEP
+
+    def set_value(self, steps: int) -> None:
+        self.slider.setValue(max(self.LO, min(self.HI, int(round(steps / self.STEP) * self.STEP))) // self.STEP)
+
+    def set_locked(self, locked: bool) -> None:
+        """Locked = read-only text: the slider is hidden and the readout left-aligned."""
+        self.locked = locked
+        self.slider.setVisible(not locked)
+        self.readout.setAlignment((Qt.AlignmentFlag.AlignLeft if locked else Qt.AlignmentFlag.AlignRight)
+                                  | Qt.AlignmentFlag.AlignVCenter)
+
+
 # ------------------------------------------------------------------------------------------------ toasts
 class Toasts:
     """One toast at a time, bottom-centre of the window, 4 s."""

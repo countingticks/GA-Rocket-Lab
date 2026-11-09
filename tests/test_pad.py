@@ -160,3 +160,69 @@ def test_engine_solved_when_rule_off(monkeypatch):
     fake = (np.full(10, 250.0), np.full(10, LANDED), np.zeros(10, dtype=bool))
     monkeypatch.setattr(s.problem, "genome_episodes_full", lambda *a, **k: fake)
     assert s.finish().solved is True
+
+
+# ---- max episode steps -------------------------------------------------------------------------------------
+def test_max_steps_config_and_default():
+    assert Config().evaluation.max_steps == 1000
+    assert Config.from_dict({"evaluation": {"max_steps": 600}}).evaluation.max_steps == 600
+    assert Config.from_dict({}).validate() == []
+    assert Config.from_dict({"evaluation": {"max_steps": 100}}).validate()
+    assert Config.from_dict({"evaluation": {"max_steps": 1200}}).validate()
+
+
+class _Hover:
+    """Stub policy (Gymnasium's heuristic with a constant hover height): the lander stays up instead of landing."""
+
+    layers = (8, 4)
+
+    def act(self, genomes, obs):
+        out = []
+        for x, y, vx, vy, ang, angw, *_ in obs:
+            at = np.clip(x * 0.5 + vx, -0.4, 0.4)
+            a_todo = (at - ang) * 0.5 - angw
+            h_todo = (0.7 - y) * 0.5 - vy * 0.5
+            out.append(3 if a_todo < -0.05 else 1 if a_todo > 0.05 else 2 if h_todo > max(abs(a_todo), 0.05) else 0)
+        return np.array(out)
+
+
+def _hover_run(max_steps: int, seed: int = 5):
+    from ga_rocket_lab.sim.population_runner import Group, Lockstep
+
+    prob = LunarLander(Config.from_dict({"problem": {"name": "lunar_lander"}, "evaluation": {"max_steps": max_steps}}))
+    envs = prob.envs(1)
+    prob.prepare_env(envs[0])
+    run = Lockstep(envs, [Group(_Hover(), np.zeros((1, 1)))], prob.classify, prob.pad_fn)
+    run.reset([seed])
+    while run.step():
+        pass
+    return prob, run
+
+
+def test_episode_stops_at_max_steps_with_timeout():
+    from ga_rocket_lab.sim.snapshot import TIMEOUT
+
+    prob, run = _hover_run(200)
+    assert run.outcome[0] == TIMEOUT and run.end_step[0] == 200 and run.step_count == 200
+    assert run.total[0] != 0.0 and not run.on_pad[0]  # reward collected so far is kept
+    prob.close()
+
+
+def test_default_limit_is_gymnasium_1000_and_limit_can_change_between_episodes():
+    from ga_rocket_lab.sim.snapshot import TIMEOUT
+
+    prob, run = _hover_run(1000)
+    assert run.step_count > 200 and run.outcome[0] != 0
+    prob.set_weather(max_steps=300)  # Champion mode: the Weather card changes the limit for the next landing
+    env = prob.envs(1)[0]
+    prob.prepare_env(env)
+    from ga_rocket_lab.sim.population_runner import Group, Lockstep
+
+    r2 = Lockstep([env], [Group(_Hover(), np.zeros((1, 1)))], prob.classify, prob.pad_fn)
+    r2.reset([5])
+    while r2.step():
+        pass
+    assert r2.step_count <= 300
+    if r2.outcome[0] == TIMEOUT:
+        assert r2.end_step[0] == 300
+    prob.close()

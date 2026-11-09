@@ -222,6 +222,7 @@ Grup restrâns, vizibil doar cu **Advanced** și doar în modul de editare. **Bl
 | **Final terrains** | `evaluation.final_episodes` | 10 – 500 | 100 |
 | **Solved needs pad** | `evaluation.require_on_pad` | On / Off | On |
 | **Min on pad** | `evaluation.min_on_pad_rate` | 0 – 1 | 0.9 |
+| **Max episode time** | `evaluation.max_steps` | 200 – 1000 (pas 50) | 1000 |
 
 - **Terrains per score** — câte terenuri (episoade) se joacă pentru un individ; fitness = media lor. Mai multe = mai puțin zgomot („noroc"), dar costul pe generație se înmulțește (buget = P × gens × episodes_per_eval).
 - **Terrain policy** (*seed policy*, *common random numbers*):
@@ -230,6 +231,8 @@ Grup restrâns, vizibil doar cu **Advanced** și doar în modul de editare. **Bl
 - **Validate every / Validation terrains** — la fiecare `N` generații (și în ultima) cel mai bun individ al generației se rejoacă pe `M` terenuri **fixe** de validare (seed-uri 1 000 000 …), diferite de cele de antrenare. Se păstrează individul cu cel mai bun scor de validare din toată rularea (nu neapărat cel din ultima generație). Validare frecventă/mare = alegere mai fiabilă, dar mai scump. Seed-urile de validare sunt mereu aceleași, deci un mic bias de selecție e posibil — de aceea există scorul final.
 - **Final terrains** — scorul raportat: individul cel mai bine validat joacă `final_episodes` terenuri **noi** (seed-uri 1 100 000 …, nefolosite niciodată la antrenare/validare). *Solved* = scor mediu ≥ 200 **și** (cu *Solved needs pad* pornit) cel puțin *Min on pad* din aceste terenuri se termină cu aterizare pe platformă. Scorul e numărul care se compară între variante.
 - **Solved needs pad / Min on pad** — criteriu de **succes**, nu de antrenare (fitness-ul rămâne recompensa standard). Cu opțiunea pornită, o rulare e „rezolvată" doar dacă ≥ 90% din cele 100 de terenuri finale se termină cu **ambele picioare pe platformă**; altfel cardul de rezultat spune „Not solved — only N% on pad". Se aplică la scorul final (`h.solved`), la „Solved at generation N" / „Landed reliably" (validarea calculează și rata pe platformă pe cele M terenuri) și la rata de succes din Experiment. **Abatere de la definiția standard Gymnasium** (doar scor mediu ≥ 200): oprește-l (*Solved needs pad* = Off) pentru comparabilitate cu literatura. `target_fitness` rămâne un prag simplu pe scorul de validare. Rezultatele vechi din `experiments_out/` nu sunt recalculate. Doar LunarLander; blocat după Start.
+
+- **Max episode time** (`max_steps`) — numărul maxim de pași ai unui episod LunarLander (50 pași = 1 s; UI: „600 steps · 12 s"). Se aplică **tuturor** episoadelor: antrenare, validare, scor final, Replay și Champion mode. Un episod tăiat de limită se termină cu rezultat **TIMEOUT** și își păstrează recompensa acumulată. Implicit 1000 = limita standard Gymnasium. O limită mai mică **accelerează antrenarea** (rachetele care plutesc nu mai țin generația pe loc până la 1000 de pași) și **penalizează implicit plutirea**; dar sub ~400 de pași aterizările lente și atente nu mai au timp să se termine, iar rețelele învață să se grăbească. Schimbă comparabilitatea cu benchmark-ul standard (scorurile de la 1000 și de la, de exemplu, 600 de pași nu sunt direct comparabile). Blocat după Start; în Champion mode există același control în cardul **Weather** (**Max time**), cu efect la următoarea aterizare.
 
 ### Încercat și eliminat: fitness cu bonus pentru platformă
 
@@ -257,6 +260,7 @@ Rezultatele au depins de seed și nicio setare nu a bătut în mod fiabil recomp
 | **Wind** | On / Off | Off | Activează vânt + turbulență |
 | **Wind power** | 0 – 20 | 15.0 | Forță laterală maximă |
 | **Turbulence** | 0 – 2 | 1.5 | Cuplu de rotație maxim |
+| **Max time** | 200 – 1000 pași (pas 50) | 1000 | Ca `evaluation.max_steps`; se aplică la următoarea aterizare |
 | **New terrain** | On / Off | On | On = teren aleator nou la fiecare aterizare; Off = același teren se repetă |
 | **Random crowd** | On / Off | On | 49 de rachete neantrenate (rețele aleatoare, `init_scale` 0.5) zboară alături, pentru contrast |
 
