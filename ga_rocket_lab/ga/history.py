@@ -107,9 +107,6 @@ class RunHistory:
             "best_val_score": None if math.isnan(self.best_val_score) else self.best_val_score,
             "best_val_generation": self.best_val_generation,
             "tweaked": self.tweaked,
-            "pad_fitness": bool(self.config.problem.pad_fitness),
-            "fitness_weights": {"w_env": self.config.problem.pad_w_env, "pad_bonus": self.config.problem.pad_bonus,
-                                "pad_penalty": self.config.problem.pad_penalty, "w_dist": self.config.problem.pad_w_dist},
             "final_landed_rate": self.final_landed_rate,
             "final_on_pad_rate": self.final_on_pad_rate,
         }

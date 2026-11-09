@@ -206,13 +206,10 @@ class Engine:
 
     def _validate(self, genome: np.ndarray, g: int) -> float:
         n = self.cfg.evaluation.val_episodes
-        score = self.problem.score_genome(genome, val_seeds(n))  # always the plain env return (reported)
-        # with the opt-in pad fitness the best validated individual is chosen on the shaped score instead
-        pad = self.cfg.problem.pad_fitness and self.cfg.problem.name == "lunar_lander"
-        sel = self.problem.score_genome(genome, val_seeds(n), shaped=True) if pad else score
+        score = self.problem.score_genome(genome, val_seeds(n))
         self.last_val_gen = g
-        if sel > self.best_val:
-            self.best_val, self.best_val_genome = sel, genome.copy()
+        if score > self.best_val:
+            self.best_val, self.best_val_genome = score, genome.copy()
             self.history.best_val_score = score
             self.history.best_val_generation = g
         return score

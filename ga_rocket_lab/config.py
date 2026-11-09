@@ -34,16 +34,6 @@ class ProblemCfg:
     wind_power: float = 15.0
     turbulence_power: float = 1.5
     dim: int = 10  # Rastrigin dimension (ignored by the other problems)
-    # Opt-in pad-aware TRAINING fitness (LunarLander only), per episode:
-    #   fitness = pad_w_env * env_return + pad_bonus * [landed on pad] - pad_penalty * [landed off pad]
-    #             - pad_w_dist * |x_end - pad_centre|
-    # With the defaults (and pad_fitness off) this is exactly the env return. Validation and the final score always
-    # stay on the plain env return.
-    pad_fitness: bool = False
-    pad_bonus: float = 50.0
-    pad_penalty: float = 50.0
-    pad_w_env: float = 1.0
-    pad_w_dist: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -232,14 +222,6 @@ class Config:
             e.append("Wind power must be between 0 and 20.")
         if not 0.0 <= p.turbulence_power <= 2.0:
             e.append("Turbulence must be between 0 and 2.")
-        if not 0.0 <= p.pad_bonus <= 500.0:
-            e.append("Pad bonus must be between 0 and 500.")
-        if not 0.0 <= p.pad_penalty <= 500.0:
-            e.append("Off-pad penalty must be between 0 and 500.")
-        if not 0.0 <= p.pad_w_env <= 10.0:
-            e.append("Env-return weight must be between 0 and 10.")
-        if not 0.0 <= p.pad_w_dist <= 100.0:
-            e.append("Distance weight must be between 0 and 100.")
         if not 2 <= p.dim <= 200:
             e.append("Problem dimension must be between 2 and 200.")
         return e

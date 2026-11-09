@@ -24,13 +24,11 @@ class Lockstep:
 
     def __init__(self, envs: Sequence, groups: Sequence[Group],
                  classify: Callable[[object, np.ndarray, bool, bool], int],
-                 pad_fn: Callable[[object], bool] | None = None,
-                 dist_fn: Callable[[object], float] | None = None):
+                 pad_fn: Callable[[object], bool] | None = None):
         self.envs = list(envs)
         self.groups = list(groups)
         self.classify = classify
         self.pad_fn = pad_fn  # called for landed individuals: True when they rest on the pad
-        self.dist_fn = dist_fn  # called when an individual ends: distance of the lander from the pad centre
         self.n = len(self.envs)
         counts = [g.genomes.shape[0] for g in self.groups]
         if sum(counts) != self.n:
@@ -42,7 +40,6 @@ class Lockstep:
         self.total = np.zeros(self.n)
         self.outcome = np.full(self.n, FLYING, dtype=np.int64)
         self.on_pad = np.zeros(self.n, dtype=bool)
-        self.end_dist = np.zeros(self.n)
         self.action = np.zeros(self.n, dtype=np.int64)
         self.end_step = np.full(self.n, -1, dtype=np.int64)
         self.step_count = 0
@@ -55,7 +52,6 @@ class Lockstep:
         self.total[:] = 0.0
         self.outcome[:] = FLYING
         self.on_pad[:] = False
-        self.end_dist[:] = 0.0
         self.action[:] = 0
         self.end_step[:] = -1
         self.step_count = 0
@@ -83,8 +79,6 @@ class Lockstep:
             if term or trunc:
                 self.active[i] = False
                 self.outcome[i] = self.classify(env, o, term, trunc)
-                if self.dist_fn is not None:
-                    self.end_dist[i] = float(self.dist_fn(env))
                 if self.pad_fn is not None and self.outcome[i] == LANDED:
                     self.on_pad[i] = bool(self.pad_fn(env))
                 self.end_step[i] = self.step_count

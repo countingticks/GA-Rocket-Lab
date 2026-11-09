@@ -104,7 +104,7 @@ class RunSession:
             activation=self.cfg.network.activation,
             genome=e.best_val_genome,
             trained_on={"gravity": p.gravity, "enable_wind": p.enable_wind, "wind_power": p.wind_power,
-                        "turbulence_power": p.turbulence_power, "pad_fitness": p.pad_fitness},
+                        "turbulence_power": p.turbulence_power},
             source={"run": str(self.folder) if self.folder else None, "generation": h.best_val_generation,
                     "val_score": h.best_val_score, "final_score": h.final_score},
         )

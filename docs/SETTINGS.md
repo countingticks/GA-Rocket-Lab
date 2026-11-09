@@ -15,7 +15,7 @@ Ordinea secțiunilor urmează grupurile din sertarul **Settings**.
 7. [Elitism (și criteriile de oprire)](#7-elitism-și-criteriile-de-oprire)
 8. [Network](#8-network)
 9. [Environment](#9-environment)
-10. [Evaluation (inclusiv *Reward pad landings*)](#10-evaluation)
+10. [Evaluation (inclusiv nota despre fitness-ul cu platformă, eliminat)](#10-evaluation)
 11. [Champion mode — Weather](#11-champion-mode--weather)
 12. [Fereastra Experiment](#12-fereastra-experiment)
 13. [Setări recomandate](#13-setări-recomandate)
@@ -39,7 +39,7 @@ Cheile modificabile când rularea e în pauză sunt definite în `config.py` (`T
 
 | Modificabil în pauză | Blocat după Start |
 |---|---|
-| `selection.*`, `crossover.*`, `mutation.*` (inclusiv `schedule`, `sigma_min`, `gamma`, `clip`), `elitism`, `max_generations`, `target_fitness`, `stagnation_generations` | `algorithm`, `population_size`, `seed`, `name`, tot grupul **Network**, tot grupul **Environment**, tot grupul **Evaluation** (inclusiv *pad fitness*) |
+| `selection.*`, `crossover.*`, `mutation.*` (inclusiv `schedule`, `sigma_min`, `gamma`, `clip`), `elitism`, `max_generations`, `target_fitness`, `stagnation_generations` | `algorithm`, `population_size`, `seed`, `name`, tot grupul **Network**, tot grupul **Environment**, tot grupul **Evaluation** |
 
 - Schimbările făcute în pauză se aplică **de la începutul generației următoare** (apar evidențiate, cu valoarea veche tăiată; bara de jos arată „N changes apply when you resume", butonul **Discard** le anulează).
 - În timpul rulării efective (Running) toate câmpurile sunt doar de citit.
@@ -228,20 +228,19 @@ Grup restrâns, vizibil doar cu **Advanced** și doar în modul de editare. **Bl
 - **Validate every / Validation terrains** — la fiecare `N` generații (și în ultima) cel mai bun individ al generației se rejoacă pe `M` terenuri **fixe** de validare (seed-uri 1 000 000 …), diferite de cele de antrenare. Se păstrează individul cu cel mai bun scor de validare din toată rularea (nu neapărat cel din ultima generație). Validare frecventă/mare = alegere mai fiabilă, dar mai scump. Seed-urile de validare sunt mereu aceleași, deci un mic bias de selecție e posibil — de aceea există scorul final.
 - **Final terrains** — scorul raportat: individul cel mai bine validat joacă `final_episodes` terenuri **noi** (seed-uri 1 100 000 …, nefolosite niciodată la antrenare/validare). *Solved* = scor mediu ≥ 200. Acesta e numărul care se compară între variante.
 
-### Reward pad landings (fitness cu aterizare pe platformă)
+### Încercat și eliminat: fitness cu bonus pentru platformă
 
-Opțiune avansată, în grupul Evaluation (deci blocată după Start).
+Am testat un fitness de antrenare cu bonus/penalizare pentru aterizarea pe platformă / lângă ea. Scor final pe 100 de terenuri noi (între paranteze: rata de aterizări pe platformă):
 
-| UI | Cheie | Interval | Implicit | Vizibil |
-|---|---|---|---|---|
-| **Reward pad landings** | `problem.pad_fitness` | On / Off | Off | Advanced |
-| **Pad bonus** | `problem.pad_bonus` | 0 – 500 | 50 | cu pad_fitness |
-| **Off-pad penalty** | `problem.pad_penalty` | 0 – 500 | 50 | cu pad_fitness |
+| Ponderi (bonus/penalizare) | Seed 1 | Seed 2 |
+|---|---|---|
+| ±50 | 0.7 (on pad 18%) | 41.0 (on pad 9%) |
+| +20/−20 | 250.6 (86%) | 13.8 (eșuat) |
+| +20/0 | −11.8 (eșuat) | 262.3 (90%) |
+| +10/0 | 23.3 (eșuat) | 260.1 (88%) |
+| Control (standard) | 267.8 (95%) | — |
 
-Cu opțiunea pornită, **fitness-ul de antrenare** al unui episod = recompensa din mediu `+ pad_bonus` dacă landerul a aterizat cu **ambele picioare** între limitele platformei, `− pad_penalty` dacă a aterizat (s-a oprit) lângă ea, `0` dacă nu a aterizat deloc (prăbușire, ieșire din ecran, timeout). Se aplică per episod, apoi se face media peste *Terrains per score*.
-
-- Scorurile de **validare raportate** și **scorul final** rămân pe recompensa standard din mediu (comparabile cu restul experimentelor). Totuși, individul „cel mai bun validat" se alege pe scorul cu bonus/penalizare.
-- *Capcană:* bonusul schimbă ce optimizează algoritmul (nu mai e exact scorul din Gymnasium); `target_fitness` se compară cu scorul de validare standard.
+Rezultatele au depins de seed și nicio setare nu a bătut în mod fiabil recompensa standard, care **penalizează deja distanța față de platformă**; campionul existent aterizează pe platformă în **95 din 100** de terenuri. Opțiunea a fost eliminată (rămâne contorul **On pad**); configurațiile vechi cu cheile `problem.pad_*` se încarcă în continuare (cheile sunt ignorate).
 
 ---
 

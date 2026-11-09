@@ -53,7 +53,7 @@ def cmd_train(args: argparse.Namespace) -> int:
         sess.finish(error=True)
         raise
     if h.final_on_pad_rate is not None:
-        print(f"final on-pad rate {h.final_on_pad_rate:.0%} (landed {h.final_landed_rate:.0%}), pad_fitness={cfg.problem.pad_fitness}")
+        print(f"final on-pad rate {h.final_on_pad_rate:.0%} (landed {h.final_landed_rate:.0%})")
     print(f"{status}: status={h.status} final_score={h.final_score} solved={h.solved} "
           f"best_val={h.best_val_score:.2f} time={h.total_time_s:.1f}s")
     if sess.folder:

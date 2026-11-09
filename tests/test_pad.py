@@ -1,4 +1,4 @@
-"""On-pad outcome, opt-in pad-aware fitness, config round-trip and backward-compatible loading."""
+"""On-pad outcome counter and backward-compatible loading (incl. configs saved by the removed pad-fitness option)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 
 from ga_rocket_lab.config import Config
 from ga_rocket_lab.ga.history import GenerationStats, load_run, read_stats_csv, write_stats_csv
-from ga_rocket_lab.problems.lunar_lander import LunarLander, on_pad, pad_fitness
+from ga_rocket_lab.problems.lunar_lander import LunarLander, on_pad
 from ga_rocket_lab.sim.population_runner import Group, Lockstep
 from ga_rocket_lab.sim.snapshot import CRASHED, LANDED
 from ga_rocket_lab.nn.mlp import MLP
@@ -50,68 +50,22 @@ def test_lockstep_flags_on_pad_only_for_landed():
     assert run.on_pad.tolist() == [True, False, False]  # crashed individual never counts, even if "over the pad"
 
 
-def test_pad_fitness_math():
-    oc = np.array([LANDED, LANDED, CRASHED, LANDED])
-    pad = np.array([True, False, True, True])
-    total = np.array([100.0, 100.0, -100.0, 10.0])
-    dist = np.array([0.5, 4.0, 2.0, 0.0])
-    out = pad_fitness(total, oc, pad, dist, bonus=50.0, penalty=30.0)
-    assert out.tolist() == [150.0, 70.0, -100.0, 60.0]
-    out = pad_fitness(total, oc, pad, dist, w_env=2.0, bonus=50.0, penalty=30.0, w_dist=10.0)
-    assert out.tolist() == [2 * 100 + 50 - 5, 200 - 30 - 40, -200 - 20, 20 + 50 - 0]
-    # defaults with no bonus/penalty reproduce the env return exactly
-    assert pad_fitness(total, oc, pad, dist, bonus=0.0, penalty=0.0).tolist() == total.tolist()
-
-
-def test_pad_fitness_default_off_and_evaluate_unchanged():
-    cfg = Config()
-    assert cfg.problem.pad_fitness is False and cfg.problem.pad_bonus == 50.0 and cfg.problem.pad_penalty == 50.0
+def test_evaluate_reports_on_pad():
     prob = LunarLander(Config.from_dict({"problem": {"name": "lunar_lander"}}))
     pop = prob.init_population(4, np.random.default_rng(0))
     res = prob.evaluate(pop, [5])
     assert res.on_pad is not None and res.on_pad.shape == (4,)
     assert not (res.on_pad & (res.outcomes != LANDED)).any()
-    # the fitness is the env return itself while the option is off
-    t = np.arange(4.0)
-    assert prob.shaped(t, res.outcomes, res.on_pad, np.ones(4)).tolist() == t.tolist()
     prob.close()
 
 
-def test_pad_fitness_adds_to_training_fitness_only():
-    base = Config.from_dict({"problem": {"name": "lunar_lander"}})
-    shaped = base.with_overrides({"problem.pad_fitness": True, "problem.pad_bonus": 40.0, "problem.pad_penalty": 10.0,
-                                  "problem.pad_w_env": 0.5, "problem.pad_w_dist": 2.0})
-    a, b = LunarLander(base), LunarLander(shaped)
-    pop = a.init_population(3, np.random.default_rng(1))
-    fa, fb = a.evaluate(pop, [7]), b.evaluate(pop, [7])
-    assert (fb.fitness != fa.fitness).any()
-    # the pad-aware score of one genome, recomputed by hand from the same seed
-    r, oc, pad = b.genome_episodes_full(pop[0], [7])
-    assert b.score_genome(pop[0], [7], shaped=True) == pytest.approx(fb.fitness[0])
-    assert fb.fitness[0] <= 0.5 * r[0] + 40.0 + 1e-9
-    # score_genome (validation / final) stays the plain env return unless explicitly asked
-    assert b.score_genome(pop[0], [7]) == pytest.approx(a.score_genome(pop[0], [7]))
-    a.close()
-    b.close()
-
-
-def test_config_round_trip_and_old_config(tmp_path):
-    cfg = Config.from_dict({"problem": {"name": "lunar_lander", "pad_fitness": True, "pad_bonus": 25, "pad_penalty": 5,
-                                              "pad_w_env": 0.5, "pad_w_dist": 3}})
-    again = Config.from_dict(json.loads(cfg.to_json()))
-    assert again == cfg and again.problem.pad_fitness and again.problem.pad_bonus == 25.0
-    assert (again.problem.pad_w_env, again.problem.pad_w_dist) == (0.5, 3.0)
-    assert Config().problem.pad_w_env == 1.0 and Config().problem.pad_w_dist == 0.0
-    old = Config.from_dict({"problem": {"name": "lunar_lander", "gravity": -9.0}})  # no pad keys (old config.json)
-    assert old.problem.pad_fitness is False
-    assert "problem.pad_fitness" in cfg.diff(old)
-    with pytest.raises(ValueError):
-        from ga_rocket_lab.config import apply_tweaks
-
-        apply_tweaks(old, {"problem.pad_fitness": (False, True)})  # structural: not changeable mid-run
-    p = Config.load("presets/pad_fitness.json")
-    assert p.problem.pad_fitness and not p.validate()
-    assert not Config.load("presets/default.json").problem.pad_fitness
+def test_obsolete_pad_fitness_keys_are_ignored():
+    d = {"problem": {"name": "lunar_lander", "gravity": -9.0, "pad_fitness": True, "pad_bonus": 25, "pad_penalty": 5,
+                     "pad_w_env": 0.5, "pad_w_dist": 3}}
+    cfg = Config.from_dict(d)  # config.json of a run saved while the option existed
+    assert cfg.problem.gravity == -9.0 and not cfg.validate()
+    assert not hasattr(cfg.problem, "pad_fitness")
+    assert Config.from_dict(json.loads(cfg.to_json())) == cfg
 
 
 def test_old_stats_csv_and_run_load(tmp_path):
@@ -143,10 +97,10 @@ def test_variant_summary_on_pad_rate():
     assert summarize_variant("v", [{"final_score": 1.0, "solved": False}]).on_pad_rate is None
 
 
-def test_run_records_on_pad_and_pad_fitness_flag(tmp_path):
+def test_run_records_on_pad(tmp_path):
     from ga_rocket_lab.session import RunSession
 
-    cfg = Config.from_dict({"problem": {"name": "lunar_lander", "pad_fitness": True}, "population_size": 6,
+    cfg = Config.from_dict({"problem": {"name": "lunar_lander"}, "population_size": 6,
                             "max_generations": 2, "elitism": 1,
                             "evaluation": {"val_episodes": 2, "final_episodes": 10, "val_every": 1}})
     s = RunSession(cfg, root=tmp_path)
@@ -155,15 +109,5 @@ def test_run_records_on_pad_and_pad_fitness_flag(tmp_path):
     h = s.finish()
     assert 0.0 <= h.final_on_pad_rate <= h.final_landed_rate <= 1.0
     summ = json.loads((s.folder / "summary.json").read_text(encoding="utf-8"))
-    assert summ["pad_fitness"] is True and "final_on_pad_rate" in summ
-    assert summ["fitness_weights"] == {"w_env": 1.0, "pad_bonus": 50.0, "pad_penalty": 50.0, "w_dist": 0.0}
+    assert "final_on_pad_rate" in summ
     assert load_run(s.folder).final_on_pad_rate == h.final_on_pad_rate
-
-
-def test_fitness_section_in_drawer():
-    from ga_rocket_lab.ui.control_panel import fitness_formula
-
-    assert fitness_formula(Config()) == "Fitness = env score (the standard LunarLander return)."
-    cfg = Config.from_dict({"problem": {"pad_fitness": True, "pad_w_dist": 2, "pad_w_env": 0.5}})
-    f = fitness_formula(cfg)
-    assert "0.5 × env score" in f and "+ 50 on pad" in f and "− 50 off pad" in f and "distance" in f

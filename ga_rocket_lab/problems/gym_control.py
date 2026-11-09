@@ -39,11 +39,6 @@ class GymControlProblem:
 
     pad_fn = None  # optional callable(env) -> bool, "landed on the pad" (LunarLander)
 
-    dist_fn = None  # optional callable(env) -> float, distance from the pad centre at the end of the episode
-
-    def shaped(self, total: np.ndarray, outcome: np.ndarray, on_pad: np.ndarray, dist: np.ndarray) -> np.ndarray:
-        """Per-episode training fitness from the env return (default: unchanged)."""
-        return total
 
     def prepare_env(self, env) -> None:
         """Hook called right before each reset (e.g. to apply weather)."""
@@ -72,7 +67,7 @@ class GymControlProblem:
         envs = self.envs(len(genomes))
         for e in envs:
             self.prepare_env(e)
-        run = Lockstep(envs, [Group(self.mlp, genomes)], self.classify, self.pad_fn, self.dist_fn)
+        run = Lockstep(envs, [Group(self.mlp, genomes)], self.classify, self.pad_fn)
         run.reset(seeds)
         aborted = False
         if on_step is not None:
@@ -101,8 +96,6 @@ class GymControlProblem:
         for k, s in enumerate(episode_seeds):
             run, aborted = self._run(genomes, [s] * p, on_step, should_stop, episode=k)
             total += run.total
-            if not aborted:
-                total += self.shaped(run.total, run.outcome, run.on_pad, run.end_dist) - run.total
             steps += run.env_steps
             if k == 0:
                 outcomes = run.outcome.copy()
@@ -113,15 +106,15 @@ class GymControlProblem:
 
     def genome_episodes(self, genome: np.ndarray, seeds: list[int], progress=None, should_stop=None):
         """Run one genome on many seeds. Returns (rewards, outcomes), possibly truncated if stopped."""
-        r, oc, _, _ = self._episodes_raw(genome, seeds, progress, should_stop)
+        r, oc, _ = self._episodes_raw(genome, seeds, progress, should_stop)
         return r, oc
 
     def genome_episodes_full(self, genome: np.ndarray, seeds: list[int], progress=None, should_stop=None):
         """Like genome_episodes but returns (env rewards, outcomes, on_pad flags)."""
-        return self._episodes_raw(genome, seeds, progress, should_stop)[:3]
+        return self._episodes_raw(genome, seeds, progress, should_stop)
 
     def _episodes_raw(self, genome: np.ndarray, seeds: list[int], progress=None, should_stop=None):
-        rewards, outcomes, pads, dists = [], [], [], []
+        rewards, outcomes, pads = [], [], []
         for i in range(0, len(seeds), self.max_score_chunk):
             chunk = seeds[i:i + self.max_score_chunk]
             run, aborted = self._run(np.tile(genome, (len(chunk), 1)), chunk, None, should_stop)
@@ -130,15 +123,10 @@ class GymControlProblem:
             rewards.extend(run.total.tolist())
             outcomes.extend(run.outcome.tolist())
             pads.extend(run.on_pad.tolist())
-            dists.extend(run.end_dist.tolist())
             if progress:
                 progress(len(rewards), len(seeds))
-        return np.array(rewards), np.array(outcomes, dtype=np.int64), np.array(pads, dtype=bool), np.array(dists)
+        return np.array(rewards), np.array(outcomes, dtype=np.int64), np.array(pads, dtype=bool)
 
-    def score_genome(self, genome: np.ndarray, seeds: list[int], progress=None, should_stop=None,
-                     shaped: bool = False) -> float:
-        """Mean env return; with shaped=True the training fitness (env return + pad bonus/penalty)."""
-        r, oc, pad, dist = self._episodes_raw(genome, seeds, progress, should_stop)
-        if shaped and len(r):
-            r = self.shaped(r, oc, pad, dist)
+    def score_genome(self, genome: np.ndarray, seeds: list[int], progress=None, should_stop=None) -> float:
+        r, _, _ = self._episodes_raw(genome, seeds, progress, should_stop)
         return float(r.mean()) if len(r) else float("nan")
